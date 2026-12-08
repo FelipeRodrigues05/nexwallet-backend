@@ -110,7 +110,7 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 O projeto segue arquitetura modular por domínio. Cada módulo é independente e tem sua própria estrutura interna:
 
 ```
-com.spring.bank
+dev.labs.nexwallet
 ├── account/        (contas, abertura, movimentação)
 ├── auth/           (OAuth2, JWT, clientes)
 ├── audit/          (log de auditoria)
