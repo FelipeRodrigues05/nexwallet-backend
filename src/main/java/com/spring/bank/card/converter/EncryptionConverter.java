@@ -17,7 +17,11 @@ public class EncryptionConverter {
 
     private final SecretKeySpec secretKey;
 
-    public EncryptionConverter(@Value("${app.security.encryption-key:Nexwallet2025DevKeyABC!!!!!!!!}") String key) {
+    public EncryptionConverter(@Value("${app.security.encryption-key:Nexwallet2025DevKeyABC!!!!!!!!!!}") String key) {
+        if (key == null || key.length() < KEY_LENGTH) {
+            throw new IllegalStateException(
+                    "app.security.encryption-key (ENCRYPTION_KEY) must have at least " + KEY_LENGTH + " characters");
+        }
         byte[] keyBytes = key.substring(0, KEY_LENGTH).getBytes(StandardCharsets.UTF_8);
         this.secretKey = new SecretKeySpec(keyBytes, ALGORITHM);
     }
