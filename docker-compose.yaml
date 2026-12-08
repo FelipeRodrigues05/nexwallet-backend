@@ -19,6 +19,18 @@ x-app-volumes: &app-volumes
   - ./pom.xml:/app/pom.xml
   - maven_cache:/root/.m2
 
+# Workers run the packaged jar (no Maven, no DevTools): one JVM each instead of two.
+# After changing worker code, rebuild them:
+#   docker compose up -d --build transaction-worker transfer-worker
+x-worker-build: &worker-build
+  context: .
+  target: prod
+
+x-worker-jvm: &worker-jvm
+  JAVA_TOOL_OPTIONS: >-
+    -Xms64m -Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m
+    -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+
 services:
   api:
     build:
@@ -42,15 +54,12 @@ services:
         condition: service_healthy
 
   transaction-worker:
-    build:
-      context: .
-      target: dev
-    image: nexwallet-backend:dev
+    build: *worker-build
+    image: nexwallet-backend:worker
     container_name: nexwallet-transaction-worker
     restart: unless-stopped
-    volumes: *app-volumes
     environment:
-      <<: *app-environment
+      <<: [*app-environment, *worker-jvm]
       NEXWALLET_RUNTIME_ROLE: transaction-worker
       SPRING_MAIN_WEB_APPLICATION_TYPE: none
     depends_on:
@@ -60,15 +69,12 @@ services:
         condition: service_healthy
 
   transfer-worker:
-    build:
-      context: .
-      target: dev
-    image: nexwallet-backend:dev
+    build: *worker-build
+    image: nexwallet-backend:worker
     container_name: nexwallet-transfer-worker
     restart: unless-stopped
-    volumes: *app-volumes
     environment:
-      <<: *app-environment
+      <<: [*app-environment, *worker-jvm]
       NEXWALLET_RUNTIME_ROLE: transfer-worker
       SPRING_MAIN_WEB_APPLICATION_TYPE: none
     depends_on:
