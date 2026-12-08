@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-@Disabled("Requires running infrastructure (MySQL, RabbitMQ, Keycloak)")
+@Disabled("Requires running infrastructure (PostgreSQL, RabbitMQ)")
 class BankApplicationTests {
 
     @Test

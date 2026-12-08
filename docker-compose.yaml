@@ -1,5 +1,5 @@
 x-app-environment: &app-environment
-  DB_URL: jdbc:mysql://database:3306/nexwallet?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC
+  DB_URL: jdbc:postgresql://database:5432/nexwallet
   DB_USERNAME: docker
   DB_PASSWORD: password
   RABBITMQ_HOST: rabbitmq
@@ -84,33 +84,23 @@ services:
         condition: service_healthy
 
   database:
-    image: mysql:8.0
-    container_name: mysql
+    image: postgres:17-alpine
+    container_name: postgres
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: nexwallet
-      MYSQL_USER: docker
-      MYSQL_PASSWORD: password
+      POSTGRES_DB: nexwallet
+      POSTGRES_USER: docker
+      POSTGRES_PASSWORD: password
     ports:
-      - "3306:3306"
+      - "5432:5432"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test:
-        [
-          "CMD",
-          "mysqladmin",
-          "ping",
-          "-h",
-          "localhost",
-          "-u",
-          "docker",
-          "-ppassword",
-        ]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U docker -d nexwallet"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 10s
 
   rabbitmq:
     image: rabbitmq:3-management
@@ -161,6 +151,6 @@ services:
       - "8025:8025"
 
 volumes:
-  mysql_data:
+  postgres_data:
   grafana_data:
   maven_cache:
