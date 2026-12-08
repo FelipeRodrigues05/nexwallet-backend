@@ -2,6 +2,7 @@ package dev.labs.nexwallet.scheduling.service;
 
 import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.account.service.FindAccountService;
+import dev.labs.nexwallet.common.utils.KeysetBatches;
 import dev.labs.nexwallet.pix.dto.PixTransferDTO;
 import dev.labs.nexwallet.pix.service.PixTransferService;
 import dev.labs.nexwallet.scheduling.enums.ScheduledPaymentStatus;
@@ -12,6 +13,7 @@ import dev.labs.nexwallet.transfer.service.CreateTransferService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -30,9 +32,18 @@ public class ProcessScheduledPaymentsService {
     private final PixTransferService pixTransferService;
 
     public void processToday() {
-        List<ScheduledPayment> pendingPayments = scheduledPaymentRepository
-                .findByStatusAndScheduledDateLessThanEqual(ScheduledPaymentStatus.PENDING, LocalDate.now());
+        LocalDate today = LocalDate.now();
+        int processed = KeysetBatches.withoutTransaction(
+                KeysetBatches.DEFAULT_BATCH_SIZE,
+                lastId -> scheduledPaymentRepository.findByStatusAndScheduledDateLessThanEqualAndIdGreaterThanOrderByIdAsc(
+                        ScheduledPaymentStatus.PENDING, today, lastId, Limit.of(KeysetBatches.DEFAULT_BATCH_SIZE)),
+                ScheduledPayment::getId,
+                this::processBatch
+        );
+        log.info("Processed {} scheduled payments", processed);
+    }
 
+    private void processBatch(List<ScheduledPayment> pendingPayments) {
         for (ScheduledPayment payment : pendingPayments) {
             try {
                 switch (payment.getType()) {

@@ -6,6 +6,7 @@ import dev.labs.nexwallet.boleto.dto.PayBoletoDTO;
 import dev.labs.nexwallet.boleto.service.EmitBoletoService;
 import dev.labs.nexwallet.boleto.service.FindBoletoService;
 import dev.labs.nexwallet.boleto.service.PayBoletoService;
+import dev.labs.nexwallet.common.utils.PageRequests;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -39,9 +40,13 @@ public class BoletoController {
     }
 
     @GetMapping("/account/{accountId}")
-    public ResponseEntity<List<BoletoResponseDTO>> listByAccount(@PathVariable Long accountId) {
+    public ResponseEntity<List<BoletoResponseDTO>> listByAccount(
+            @PathVariable Long accountId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = PageRequests.DEFAULT_SIZE_PARAM) int size
+    ) {
         return ResponseEntity.ok(
-                findBoletoService.listByIssuer(accountId).stream().map(BoletoResponseDTO::new).toList()
+                findBoletoService.listByIssuer(accountId, page, size).stream().map(BoletoResponseDTO::new).toList()
         );
     }
 }

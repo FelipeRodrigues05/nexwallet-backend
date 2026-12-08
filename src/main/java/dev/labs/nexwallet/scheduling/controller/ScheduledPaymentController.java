@@ -1,5 +1,6 @@
 package dev.labs.nexwallet.scheduling.controller;
 
+import dev.labs.nexwallet.common.utils.PageRequests;
 import dev.labs.nexwallet.scheduling.dto.CreateScheduledPaymentDTO;
 import dev.labs.nexwallet.scheduling.dto.ScheduledPaymentResponseDTO;
 import dev.labs.nexwallet.scheduling.service.CreateScheduledPaymentService;
@@ -27,8 +28,12 @@ public class ScheduledPaymentController {
     }
 
     @GetMapping("/account/{accountId}")
-    public ResponseEntity<List<ScheduledPaymentResponseDTO>> listByAccount(@PathVariable Long accountId) {
-        return ResponseEntity.ok(findScheduledPaymentService.listByAccount(accountId));
+    public ResponseEntity<List<ScheduledPaymentResponseDTO>> listByAccount(
+            @PathVariable Long accountId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = PageRequests.DEFAULT_SIZE_PARAM) int size
+    ) {
+        return ResponseEntity.ok(findScheduledPaymentService.listByAccount(accountId, page, size));
     }
 
     @DeleteMapping("/{id}")

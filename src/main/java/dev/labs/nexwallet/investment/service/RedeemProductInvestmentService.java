@@ -55,6 +55,9 @@ public class RedeemProductInvestmentService {
         position.setActive(false);
         position.setRedeemedAt(LocalDateTime.now());
 
-        return investmentPositionRepository.save(position);
+        investmentPositionRepository.save(position);
+        // Return the instance loaded with its product: the copy returned by merge would
+        // hold a lazy product proxy that the controller cannot read after the call.
+        return position;
     }
 }

@@ -2,6 +2,7 @@ package dev.labs.nexwallet.pix.service;
 
 import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.account.service.AccountFundsService;
+import dev.labs.nexwallet.common.utils.KeysetBatches;
 import dev.labs.nexwallet.pix.enums.ScheduledPixStatus;
 import dev.labs.nexwallet.pix.model.PixKey;
 import dev.labs.nexwallet.pix.model.ScheduledPix;
@@ -12,6 +13,7 @@ import dev.labs.nexwallet.transaction.service.CreateTransactionService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -30,17 +32,24 @@ public class ProcessScheduledPixService {
     private final CreateTransactionService createTransactionService;
 
     public void processToday() {
-        List<ScheduledPix> pending = scheduledPixRepository
-                .findByStatusAndScheduledDateLessThanEqual(ScheduledPixStatus.PENDING, LocalDate.now());
+        LocalDate today = LocalDate.now();
+        int processed = KeysetBatches.withoutTransaction(
+                KeysetBatches.DEFAULT_BATCH_SIZE,
+                lastId -> scheduledPixRepository.findByStatusAndScheduledDateLessThanEqualAndIdGreaterThanOrderByIdAsc(
+                        ScheduledPixStatus.PENDING, today, lastId, Limit.of(KeysetBatches.DEFAULT_BATCH_SIZE)),
+                ScheduledPix::getId,
+                batch -> batch.forEach(this::executeSafely)
+        );
+        log.info("Processed {} scheduled PIX", processed);
+    }
 
-        for (ScheduledPix scheduledPix : pending) {
-            try {
-                execute(scheduledPix);
-            } catch (Exception exception) {
-                log.warn("Failed to process scheduled PIX id={}: {}", scheduledPix.getId(), exception.getMessage());
-                scheduledPix.setStatus(ScheduledPixStatus.FAILED);
-                scheduledPixRepository.save(scheduledPix);
-            }
+    private void executeSafely(ScheduledPix scheduledPix) {
+        try {
+            execute(scheduledPix);
+        } catch (Exception exception) {
+            log.warn("Failed to process scheduled PIX id={}: {}", scheduledPix.getId(), exception.getMessage());
+            scheduledPix.setStatus(ScheduledPixStatus.FAILED);
+            scheduledPixRepository.save(scheduledPix);
         }
     }
 

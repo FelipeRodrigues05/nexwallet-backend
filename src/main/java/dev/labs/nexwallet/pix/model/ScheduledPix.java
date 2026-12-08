@@ -4,8 +4,9 @@ import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.pix.enums.ScheduledPixStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
@@ -14,7 +15,8 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "scheduled_pix")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class ScheduledPix {
@@ -23,7 +25,7 @@ public class ScheduledPix {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "from_account_id")
     private Account fromAccount;
 

@@ -1,5 +1,6 @@
 package dev.labs.nexwallet.pix.controller;
 
+import dev.labs.nexwallet.common.utils.PageRequests;
 import dev.labs.nexwallet.pix.dto.CreatePixDevolutionDTO;
 import dev.labs.nexwallet.pix.dto.PixDevolutionResponseDTO;
 import dev.labs.nexwallet.pix.service.PixDevolutionService;
@@ -35,7 +36,11 @@ public class PixDevolutionController {
     }
 
     @GetMapping("/devolution/account/{accountId}")
-    public ResponseEntity<List<PixDevolutionResponseDTO>> listByAccount(@PathVariable Long accountId) {
-        return ResponseEntity.ok(pixDevolutionService.listByAccount(accountId));
+    public ResponseEntity<List<PixDevolutionResponseDTO>> listByAccount(
+            @PathVariable Long accountId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = PageRequests.DEFAULT_SIZE_PARAM) int size
+    ) {
+        return ResponseEntity.ok(pixDevolutionService.listByAccount(accountId, page, size));
     }
 }

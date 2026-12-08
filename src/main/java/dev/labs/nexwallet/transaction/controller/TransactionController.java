@@ -1,5 +1,6 @@
 package dev.labs.nexwallet.transaction.controller;
 
+import dev.labs.nexwallet.common.utils.PageRequests;
 import dev.labs.nexwallet.transaction.dto.TransactionResponseDTO;
 import dev.labs.nexwallet.transaction.service.FindTransactionService;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +17,11 @@ public class TransactionController {
     private final FindTransactionService findTransactionService;
 
     @GetMapping("/account/{id}")
-    public ResponseEntity<List<TransactionResponseDTO>> listByAccount(@PathVariable Long id) {
-        return ResponseEntity.ok(findTransactionService.listByAccount(id));
+    public ResponseEntity<List<TransactionResponseDTO>> listByAccount(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = PageRequests.DEFAULT_SIZE_PARAM) int size
+    ) {
+        return ResponseEntity.ok(findTransactionService.listByAccount(id, page, size));
     }
 }

@@ -3,6 +3,7 @@ package dev.labs.nexwallet.pix.service;
 import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.account.service.AccountFundsService;
 import dev.labs.nexwallet.account.service.FindAccountService;
+import dev.labs.nexwallet.common.utils.PageRequests;
 import dev.labs.nexwallet.pix.dto.CreatePixDevolutionDTO;
 import dev.labs.nexwallet.pix.dto.PixDevolutionResponseDTO;
 import dev.labs.nexwallet.pix.enums.PixDevolutionStatus;
@@ -80,8 +81,8 @@ public class PixDevolutionService {
         return pixDevolutionRepository.save(devolution);
     }
 
-    public List<PixDevolutionResponseDTO> listByAccount(Long accountId) {
-        return pixDevolutionRepository.findByRequesterAccountId(accountId)
+    public List<PixDevolutionResponseDTO> listByAccount(Long accountId, int page, int size) {
+        return pixDevolutionRepository.findByRequesterAccountId(accountId, PageRequests.of(page, size, PageRequests.NEWEST_FIRST))
                 .stream()
                 .map(PixDevolutionResponseDTO::new)
                 .toList();

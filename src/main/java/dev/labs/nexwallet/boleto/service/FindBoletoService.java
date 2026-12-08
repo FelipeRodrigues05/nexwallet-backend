@@ -2,6 +2,7 @@ package dev.labs.nexwallet.boleto.service;
 
 import dev.labs.nexwallet.boleto.model.Boleto;
 import dev.labs.nexwallet.boleto.repository.BoletoRepository;
+import dev.labs.nexwallet.common.utils.PageRequests;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -18,7 +19,7 @@ public class FindBoletoService {
                 .orElseThrow(() -> new IllegalArgumentException("Boleto not found: " + code));
     }
 
-    public List<Boleto> listByIssuer(Long accountId) {
-        return boletoRepository.findByIssuerAccountId(accountId);
+    public List<Boleto> listByIssuer(Long accountId, int page, int size) {
+        return boletoRepository.findByIssuerAccountId(accountId, PageRequests.of(page, size, PageRequests.NEWEST_FIRST));
     }
 }

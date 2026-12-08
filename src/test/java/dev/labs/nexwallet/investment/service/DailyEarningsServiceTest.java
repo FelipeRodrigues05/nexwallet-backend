@@ -7,17 +7,21 @@ import dev.labs.nexwallet.account.repository.AccountRepository;
 import dev.labs.nexwallet.common.utils.IncomeCalculator;
 import dev.labs.nexwallet.transaction.enums.TransactionTypeEnum;
 import dev.labs.nexwallet.transaction.service.CreateTransactionService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Limit;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,7 +31,21 @@ class DailyEarningsServiceTest {
     @Mock private CreateTransactionService createTransactionService;
     @Mock private IncomeCalculator incomeCalculator;
 
-    @InjectMocks private DailyEarningsService dailyEarningsService;
+    @Mock private PlatformTransactionManager transactionManager;
+
+    private DailyEarningsService dailyEarningsService;
+
+    @BeforeEach
+    void setUp() {
+        dailyEarningsService = new DailyEarningsService(
+                accountRepository, createTransactionService, incomeCalculator, new TransactionTemplate(transactionManager));
+    }
+
+    private void givenInvestmentAccounts(List<Account> accounts) {
+        when(accountRepository.findByTypeAndStatusAndIdGreaterThanOrderByIdAsc(
+                eq(AccountTypeEnum.INVESTMENT), eq(AccountStatusEnum.ACTIVE), eq(0L), any(Limit.class)))
+                .thenReturn(accounts);
+    }
 
     @Test
     void processEarnings_shouldApplyEarningsToActiveAccounts() {
@@ -36,8 +54,7 @@ class DailyEarningsServiceTest {
         activeInvestment.setStatus(AccountStatusEnum.ACTIVE);
         activeInvestment.setBalance(new BigDecimal("1000.00"));
 
-        when(accountRepository.findAllByTypeAndStatus(AccountTypeEnum.INVESTMENT, AccountStatusEnum.ACTIVE))
-                .thenReturn(List.of(activeInvestment));
+        givenInvestmentAccounts(List.of(activeInvestment));
         when(incomeCalculator.daily()).thenReturn(0.001);
 
         dailyEarningsService.processEarnings();
@@ -53,8 +70,7 @@ class DailyEarningsServiceTest {
         emptyInvestment.setStatus(AccountStatusEnum.ACTIVE);
         emptyInvestment.setBalance(BigDecimal.ZERO);
 
-        when(accountRepository.findAllByTypeAndStatus(AccountTypeEnum.INVESTMENT, AccountStatusEnum.ACTIVE))
-                .thenReturn(List.of(emptyInvestment));
+        givenInvestmentAccounts(List.of(emptyInvestment));
 
         dailyEarningsService.processEarnings();
 
@@ -63,8 +79,7 @@ class DailyEarningsServiceTest {
 
     @Test
     void processEarnings_shouldSkipWhenNoActiveAccounts() {
-        when(accountRepository.findAllByTypeAndStatus(AccountTypeEnum.INVESTMENT, AccountStatusEnum.ACTIVE))
-                .thenReturn(List.of());
+        givenInvestmentAccounts(List.of());
 
         dailyEarningsService.processEarnings();
 

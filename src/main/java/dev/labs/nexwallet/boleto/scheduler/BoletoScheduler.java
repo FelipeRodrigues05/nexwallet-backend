@@ -15,7 +15,7 @@ public class BoletoScheduler {
 
     private final ExpireBoletoService expireBoletoService;
 
-    @Scheduled(cron = "0 0 1 * * *")
+    @Scheduled(cron = "${app.boleto.expire.cron:0 0 1 * * *}")
     public void expireOverdueBoletos() {
         log.info("BoletoScheduler: expiring overdue boletos");
         try {

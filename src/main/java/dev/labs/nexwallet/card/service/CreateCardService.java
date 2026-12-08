@@ -60,15 +60,19 @@ public class CreateCardService {
 
     public Card block(Card card) {
         card.setCardStatus(CardStatus.BLOCKED);
-        Card saved = cardRepository.save(card);
+        cardRepository.save(card);
         log.info("Card blocked: id={}", card.getId());
-        return saved;
+        // Return the instance we were given: its account/owner are loaded, while the
+        // copy returned by merge would hold lazy proxies outside a transaction.
+        return card;
     }
 
     public Card unblock(Card card) {
         card.setCardStatus(CardStatus.ACTIVE);
-        Card saved = cardRepository.save(card);
+        cardRepository.save(card);
         log.info("Card unblocked: id={}", card.getId());
-        return saved;
+        // Return the instance we were given: its account/owner are loaded, while the
+        // copy returned by merge would hold lazy proxies outside a transaction.
+        return card;
     }
 }

@@ -1,5 +1,6 @@
 package dev.labs.nexwallet.pix.controller;
 
+import dev.labs.nexwallet.common.utils.PageRequests;
 import dev.labs.nexwallet.pix.dto.CreateScheduledPixDTO;
 import dev.labs.nexwallet.pix.dto.ScheduledPixResponseDTO;
 import dev.labs.nexwallet.pix.service.SchedulePixService;
@@ -31,7 +32,11 @@ public class ScheduledPixController {
     }
 
     @GetMapping("/scheduled/account/{accountId}")
-    public ResponseEntity<List<ScheduledPixResponseDTO>> listByAccount(@PathVariable Long accountId) {
-        return ResponseEntity.ok(schedulePixService.listByAccount(accountId));
+    public ResponseEntity<List<ScheduledPixResponseDTO>> listByAccount(
+            @PathVariable Long accountId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = PageRequests.DEFAULT_SIZE_PARAM) int size
+    ) {
+        return ResponseEntity.ok(schedulePixService.listByAccount(accountId, page, size));
     }
 }

@@ -3,6 +3,7 @@ package dev.labs.nexwallet.card.service;
 import dev.labs.nexwallet.card.model.CardBill;
 import dev.labs.nexwallet.card.repository.CardBillRepository;
 import dev.labs.nexwallet.common.exception.CardBillNotFoundException;
+import dev.labs.nexwallet.common.utils.PageRequests;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -22,8 +23,8 @@ public class FindCardBillService {
                 .orElseGet(() -> addBillPurchaseService.createBill(cardId, today.getMonthValue(), today.getYear()));
     }
 
-    public List<CardBill> listByCard(String cardId) {
-        return cardBillRepository.findAllByCardIdOrderByYearDescMonthDesc(cardId);
+    public List<CardBill> listByCard(String cardId, int page, int size) {
+        return cardBillRepository.findAllByCardIdOrderByYearDescMonthDesc(cardId, PageRequests.of(page, size));
     }
 
     public CardBill getById(Long id) {

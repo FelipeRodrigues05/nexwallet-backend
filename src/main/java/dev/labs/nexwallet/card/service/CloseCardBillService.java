@@ -3,11 +3,13 @@ package dev.labs.nexwallet.card.service;
 import dev.labs.nexwallet.card.enums.CardBillStatus;
 import dev.labs.nexwallet.card.model.CardBill;
 import dev.labs.nexwallet.card.repository.CardBillRepository;
-import jakarta.transaction.Transactional;
+import dev.labs.nexwallet.common.utils.KeysetBatches;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -25,21 +27,30 @@ public class CloseCardBillService {
     private static final int DUE_DATE_DAYS_AFTER_CLOSE = 10;
 
     private final CardBillRepository cardBillRepository;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public void closeBills(int month, int year) {
-        List<CardBill> bills = cardBillRepository.findAllByStatusAndMonthAndYear(CardBillStatus.OPEN, month, year);
         LocalDate dueDate = LocalDate.now().plusDays(DUE_DATE_DAYS_AFTER_CLOSE);
+        LocalDateTime closedAt = LocalDateTime.now();
 
-        for (CardBill bill : bills) {
-            bill.setStatus(CardBillStatus.CLOSED);
-            bill.setClosedAt(LocalDateTime.now());
-            bill.setDueDate(dueDate);
-            bill.setMinimumPayment(calculateMinimumPayment(bill.getTotalAmount()));
-        }
+        int closed = KeysetBatches.inTransactionPerBatch(
+                transactionTemplate,
+                KeysetBatches.DEFAULT_BATCH_SIZE,
+                lastId -> cardBillRepository.findByStatusAndMonthAndYearAndIdGreaterThanOrderByIdAsc(
+                        CardBillStatus.OPEN, month, year, lastId, Limit.of(KeysetBatches.DEFAULT_BATCH_SIZE)),
+                CardBill::getId,
+                bills -> {
+                    for (CardBill bill : bills) {
+                        bill.setStatus(CardBillStatus.CLOSED);
+                        bill.setClosedAt(closedAt);
+                        bill.setDueDate(dueDate);
+                        bill.setMinimumPayment(calculateMinimumPayment(bill.getTotalAmount()));
+                    }
+                    cardBillRepository.saveAll(bills);
+                }
+        );
 
-        cardBillRepository.saveAll(bills);
-        log.info("Closed {} bills for {}/{}", bills.size(), month, year);
+        log.info("Closed {} bills for {}/{}", closed, month, year);
     }
 
     private BigDecimal calculateMinimumPayment(BigDecimal total) {

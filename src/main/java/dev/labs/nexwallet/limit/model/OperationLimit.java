@@ -3,8 +3,9 @@ package dev.labs.nexwallet.limit.model;
 import dev.labs.nexwallet.limit.enums.LimitType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
@@ -15,7 +16,8 @@ import java.time.LocalDateTime;
         name = "operation_limits",
         uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "limit_type"})
 )
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class OperationLimit {

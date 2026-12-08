@@ -239,11 +239,14 @@ Cobertura atual: **~82 testes unitários** cobrindo controllers (`@WebMvcTest`) 
 | `DEFAULT_CLIENT_SECRET` | — | Secret do client padrão |
 | `ENCRYPTION_KEY` | — | Chave AES-256 para criptografia de cartões (32 chars) |
 | `RABBITMQ_HOST` | `localhost` | Host do RabbitMQ |
+| `RABBITMQ_RETRY_MAX_ATTEMPTS` | `3` | Tentativas por mensagem antes de ir para a DLQ |
+| `RABBITMQ_PREFETCH` | `20` | Mensagens buscadas por consumidor de cada vez |
 | `MAIL_HOST` | `localhost` | Host do servidor de e-mail |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Origins permitidas |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Origins permitidas (separadas por vírgula) |
 | `INVESTMENT_CRON` | `0 0 0 * * *` | Cron do rendimento diário |
 | `CARD_BILL_CLOSE_CRON` | `0 0 0 1 * *` | Cron de fechamento de fatura |
 | `SCHEDULING_CRON` | `0 0 8 * * *` | Cron de pagamentos agendados |
+| `BOLETO_EXPIRE_CRON` | `0 0 1 * * *` | Cron de expiração de boletos vencidos |
 | `APP_ENVIRONMENT` | `local` | Tag de ambiente nas métricas |
 | `NEXWALLET_RUNTIME_ROLE` | `api` | Processo: `api`, `transaction-worker` ou `transfer-worker` |
 

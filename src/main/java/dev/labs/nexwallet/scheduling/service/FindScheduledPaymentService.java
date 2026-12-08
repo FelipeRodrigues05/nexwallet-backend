@@ -1,5 +1,6 @@
 package dev.labs.nexwallet.scheduling.service;
 
+import dev.labs.nexwallet.common.utils.PageRequests;
 import dev.labs.nexwallet.scheduling.dto.ScheduledPaymentResponseDTO;
 import dev.labs.nexwallet.scheduling.enums.ScheduledPaymentStatus;
 import dev.labs.nexwallet.scheduling.model.ScheduledPayment;
@@ -15,8 +16,8 @@ public class FindScheduledPaymentService {
 
     private final ScheduledPaymentRepository scheduledPaymentRepository;
 
-    public List<ScheduledPaymentResponseDTO> listByAccount(Long accountId) {
-        return scheduledPaymentRepository.findByFromAccountId(accountId).stream()
+    public List<ScheduledPaymentResponseDTO> listByAccount(Long accountId, int page, int size) {
+        return scheduledPaymentRepository.findByFromAccountId(accountId, PageRequests.of(page, size, PageRequests.NEWEST_FIRST)).stream()
                 .map(ScheduledPaymentResponseDTO::new)
                 .toList();
     }

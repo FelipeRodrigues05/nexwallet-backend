@@ -3,6 +3,7 @@ package dev.labs.nexwallet.pix.service;
 import dev.labs.nexwallet.account.enums.AccountStatusEnum;
 import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.account.service.FindAccountService;
+import dev.labs.nexwallet.common.utils.PageRequests;
 import dev.labs.nexwallet.pix.dto.CreateScheduledPixDTO;
 import dev.labs.nexwallet.pix.dto.ScheduledPixResponseDTO;
 import dev.labs.nexwallet.pix.enums.ScheduledPixStatus;
@@ -55,8 +56,8 @@ public class SchedulePixService {
         scheduledPixRepository.save(scheduledPix);
     }
 
-    public List<ScheduledPixResponseDTO> listByAccount(Long accountId) {
-        return scheduledPixRepository.findByFromAccountId(accountId)
+    public List<ScheduledPixResponseDTO> listByAccount(Long accountId, int page, int size) {
+        return scheduledPixRepository.findByFromAccountId(accountId, PageRequests.of(page, size, PageRequests.NEWEST_FIRST))
                 .stream()
                 .map(ScheduledPixResponseDTO::new)
                 .toList();
