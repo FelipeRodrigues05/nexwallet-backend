@@ -46,7 +46,14 @@ public class ClientSeeder implements ApplicationRunner {
                     new CreateClientDTO(defaultClientId, defaultClientName),
                     hasFixedSecret ? defaultClientSecret : null
             );
-            log.info("Default client seeded: clientId={} secret={}", created.clientId(), created.clientSecret());
+            if (hasFixedSecret) {
+                log.info("Default client seeded: clientId={}", created.clientId());
+            } else {
+                // A generated secret is shown once, because there is no other way to read it back.
+                log.warn("Default client seeded with a generated secret: clientId={} secret={} "
+                        + "(set DEFAULT_CLIENT_SECRET to choose one and keep it out of the logs)",
+                        created.clientId(), created.clientSecret());
+            }
         } else if (hasFixedSecret) {
             Client client = existing.get();
             client.setClientSecret(passwordEncoder.encode(defaultClientSecret));
