@@ -12,8 +12,8 @@ The repository now produces one application image that can run in three explicit
 
 Set the role with `NEXWALLET_RUNTIME_ROLE`. `docker compose up --build` starts all
 three processes. Worker roles are non-web processes and do not run scheduled jobs or
-client seeders. The old `domain` component tree, including its competing listeners, is
-excluded from application scanning and must not run alongside the current workers.
+client seeders. The old `domain` component tree and its competing listeners have been
+removed.
 
 This is a transitional deployment boundary. The processes still use the same schema
 and artifact because the current JPA model contains cross-package object relationships.
@@ -59,8 +59,7 @@ both brokers during decomposition would add operational cost without fixing boun
 `common` and `shared` are not business services and must not own runtime data. They become
 small versioned libraries containing only event envelopes, observability conventions,
 and generic error types. Business DTOs and entities must stay in their owning service.
-The duplicate `domain` tree is legacy code and is removed after endpoint parity is
-verified; it does not become another service.
+The duplicate legacy `domain` tree has been removed; it does not become another service.
 
 ## Extraction sequence
 
@@ -78,7 +77,7 @@ verified; it does not become another service.
    movement goes through account/transaction contracts. Extract `openfinance` last
    because it reads several projections.
 6. **Remove the monolith shell.** Route all public APIs through the gateway, remove the
-   legacy `domain` package and shared schema, and deploy each service independently.
+   shared schema, and deploy each service independently.
 
 An extraction is complete only when the service builds and migrates independently,
 has no imports from another business service, owns its schema credentials, exposes
