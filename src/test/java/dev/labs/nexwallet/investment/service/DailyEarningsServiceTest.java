@@ -59,8 +59,11 @@ class DailyEarningsServiceTest {
 
         dailyEarningsService.processEarnings();
 
-        verify(createTransactionService).create(argThat(dto -> dto.type() == TransactionTypeEnum.FEE));
-        verify(accountRepository).saveAll(any());
+        // 1000.00 * 0.001 = 1.00, credited once by the worker; the job leaves the balance alone.
+        verify(createTransactionService).create(argThat(dto ->
+                dto.type() == TransactionTypeEnum.CREDIT && dto.amount().compareTo(new BigDecimal("1.00")) == 0));
+        verify(accountRepository, never()).saveAll(any());
+        org.assertj.core.api.Assertions.assertThat(activeInvestment.getBalance()).isEqualByComparingTo("1000.00");
     }
 
     @Test
@@ -71,6 +74,21 @@ class DailyEarningsServiceTest {
         emptyInvestment.setBalance(BigDecimal.ZERO);
 
         givenInvestmentAccounts(List.of(emptyInvestment));
+
+        dailyEarningsService.processEarnings();
+
+        verify(createTransactionService, never()).create(any());
+    }
+
+    @Test
+    void processEarnings_shouldSkipEarningsThatRoundToZero() {
+        Account tinyInvestment = new Account();
+        tinyInvestment.setId(10L);
+        tinyInvestment.setStatus(AccountStatusEnum.ACTIVE);
+        tinyInvestment.setBalance(new BigDecimal("0.50"));
+
+        givenInvestmentAccounts(List.of(tinyInvestment));
+        when(incomeCalculator.daily()).thenReturn(0.001);
 
         dailyEarningsService.processEarnings();
 

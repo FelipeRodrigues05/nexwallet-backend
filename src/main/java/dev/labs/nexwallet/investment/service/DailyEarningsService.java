@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 @Service
@@ -50,17 +51,18 @@ public class DailyEarningsService {
         log.info("Daily earnings processed for {} investment accounts", processed);
     }
 
+    // The earning is a CREDIT transaction; the transaction-worker adds it to the balance
+    // (under the account row lock). The balance is not touched here, so it is credited
+    // exactly once and this job never races the worker on the account row.
     private void applyEarnings(List<Account> accounts, double dailyRate) {
+        BigDecimal rate = BigDecimal.valueOf(dailyRate);
         for (Account account : accounts) {
             if (account.getBalance().compareTo(BigDecimal.ZERO) <= 0) continue;
 
-            BigDecimal earnings = account.getBalance().multiply(BigDecimal.valueOf(dailyRate));
-            BigDecimal updatedBalance = account.getBalance().add(earnings);
+            BigDecimal earnings = account.getBalance().multiply(rate).setScale(2, RoundingMode.HALF_EVEN);
+            if (earnings.signum() <= 0) continue;
 
-            createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.FEE, earnings, "INVESTMENT EARNING"));
-            account.setBalance(updatedBalance);
+            createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.CREDIT, earnings, "INVESTMENT EARNING"));
         }
-
-        accountRepository.saveAll(accounts);
     }
 }
