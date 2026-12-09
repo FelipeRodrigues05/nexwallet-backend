@@ -34,8 +34,7 @@ public class ApplyInvestmentService {
             throw new InsufficientFundsException("Insufficient balance to apply investment.");
         }
 
-        accountFundsService.subtractFunds(checkingAccount.getId(), data.amount());
-        accountFundsService.addFunds(investmentAccount.getId(), data.amount());
+        accountFundsService.transferFunds(checkingAccount.getId(), investmentAccount.getId(), data.amount());
 
         createTransactionService.create(new CreateTransactionDTO(checkingAccount, TransactionTypeEnum.DEBIT, data.amount(), "TO INVESTMENT ACCOUNT"));
         createTransactionService.create(new CreateTransactionDTO(investmentAccount, TransactionTypeEnum.CREDIT, data.amount(), "FROM CHECKING ACCOUNT"));

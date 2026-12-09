@@ -60,8 +60,7 @@ public class PixDevolutionService {
 
         String description = "PIX Devolution for transfer #" + transfer.getId();
 
-        accountFundsService.subtractFunds(originalReceiver.getId(), devolution.getAmount());
-        accountFundsService.addFunds(originalSender.getId(), devolution.getAmount());
+        accountFundsService.transferFunds(originalReceiver.getId(), originalSender.getId(), devolution.getAmount());
 
         createTransactionService.create(new CreateTransactionDTO(originalSender, TransactionTypeEnum.CREDIT, devolution.getAmount(), description));
 

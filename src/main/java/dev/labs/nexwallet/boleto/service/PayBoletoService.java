@@ -44,8 +44,7 @@ public class PayBoletoService {
             throw new InsufficientFundsException("Insufficient funds to pay boleto");
         }
 
-        accountFundsService.subtractFunds(dto.payerAccountId(), boleto.getAmount());
-        accountFundsService.addFunds(boleto.getIssuerAccountId(), boleto.getAmount());
+        accountFundsService.transferFunds(dto.payerAccountId(), boleto.getIssuerAccountId(), boleto.getAmount());
 
         Account issuerAccount = findAccountService.getById(boleto.getIssuerAccountId());
 

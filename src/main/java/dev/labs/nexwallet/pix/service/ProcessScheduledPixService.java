@@ -62,8 +62,7 @@ public class ProcessScheduledPixService {
                 ? scheduledPix.getDescription()
                 : "Scheduled PIX: " + scheduledPix.getPixKey();
 
-        accountFundsService.subtractFunds(fromAccount.getId(), scheduledPix.getAmount());
-        accountFundsService.addFunds(toAccount.getId(), scheduledPix.getAmount());
+        accountFundsService.transferFunds(fromAccount.getId(), toAccount.getId(), scheduledPix.getAmount());
 
         createTransactionService.create(new CreateTransactionDTO(fromAccount, TransactionTypeEnum.DEBIT, scheduledPix.getAmount(), description));
         createTransactionService.create(new CreateTransactionDTO(toAccount, TransactionTypeEnum.CREDIT, scheduledPix.getAmount(), description));

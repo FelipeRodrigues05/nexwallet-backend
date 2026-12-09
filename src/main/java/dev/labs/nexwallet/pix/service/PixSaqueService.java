@@ -38,8 +38,7 @@ public class PixSaqueService {
         BigDecimal merchantReceiveAmount = resolveMerchantReceiveAmount(dto, totalAmount);
         String description = "PIX " + dto.type().name() + " via merchant #" + dto.merchantAccountId();
 
-        accountFundsService.subtractFunds(dto.accountId(), totalAmount);
-        accountFundsService.addFunds(dto.merchantAccountId(), merchantReceiveAmount);
+        accountFundsService.transferFunds(dto.accountId(), dto.merchantAccountId(), totalAmount, merchantReceiveAmount);
 
         createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, totalAmount, description));
 

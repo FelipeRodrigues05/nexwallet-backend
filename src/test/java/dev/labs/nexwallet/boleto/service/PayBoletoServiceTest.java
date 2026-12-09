@@ -69,8 +69,7 @@ class PayBoletoServiceTest {
         Boleto result = payBoletoService.pay(dto);
 
         assertThat(result.getStatus()).isEqualTo(BoletoStatus.PAID);
-        verify(accountFundsService).subtractFunds(1L, new BigDecimal("500.00"));
-        verify(accountFundsService).addFunds(2L, new BigDecimal("500.00"));
+        verify(accountFundsService).transferFunds(1L, 2L, new BigDecimal("500.00"));
     }
 
     @Test

@@ -59,8 +59,7 @@ public class PixTransferService {
             throw new InsufficientFundsException("Insufficient funds for PIX transfer.");
         }
 
-        accountFundsService.subtractFunds(fromAccount.getId(), data.amount());
-        accountFundsService.addFunds(toAccount.getId(), data.amount());
+        accountFundsService.transferFunds(fromAccount.getId(), toAccount.getId(), data.amount());
 
         String desc = data.description() != null ? data.description() : "PIX: " + data.pixKey();
         createTransactionService.create(new CreateTransactionDTO(fromAccount, TransactionTypeEnum.DEBIT, data.amount(), desc));

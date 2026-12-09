@@ -57,8 +57,7 @@ class ApplyInvestmentServiceTest {
 
         applyInvestmentService.apply(dto);
 
-        verify(accountFundsService).subtractFunds(1L, new BigDecimal("500.00"));
-        verify(accountFundsService).addFunds(2L, new BigDecimal("500.00"));
+        verify(accountFundsService).transferFunds(1L, 2L, new BigDecimal("500.00"));
         verify(createTransactionService, times(2)).create(any());
     }
 
@@ -71,6 +70,6 @@ class ApplyInvestmentServiceTest {
         assertThatThrownBy(() -> applyInvestmentService.apply(dto))
                 .isInstanceOf(InsufficientFundsException.class);
 
-        verify(accountFundsService, never()).subtractFunds(any(), any());
+        verify(accountFundsService, never()).transferFunds(any(), any(), any());
     }
 }

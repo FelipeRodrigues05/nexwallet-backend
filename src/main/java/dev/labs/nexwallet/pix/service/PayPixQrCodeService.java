@@ -51,8 +51,7 @@ public class PayPixQrCodeService {
 
         String description = "PIX QR Code: " + qrCodeId;
 
-        accountFundsService.subtractFunds(payerAccountId, effectiveAmount);
-        accountFundsService.addFunds(receiverAccount.getId(), effectiveAmount);
+        accountFundsService.transferFunds(payerAccountId, receiverAccount.getId(), effectiveAmount);
 
         createTransactionService.create(new CreateTransactionDTO(payerAccount, TransactionTypeEnum.DEBIT, effectiveAmount, description));
         createTransactionService.create(new CreateTransactionDTO(receiverAccount, TransactionTypeEnum.CREDIT, effectiveAmount, description));

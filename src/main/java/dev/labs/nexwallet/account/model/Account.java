@@ -51,6 +51,11 @@ public class Account {
 
     private BigDecimal balance;
 
+    // Optimistic lock: a save from a stale copy (for example a status change read
+    // before a balance update) fails instead of silently restoring the old balance.
+    @Version
+    private Long version;
+
     @Enumerated(EnumType.STRING)
     private AccountStatusEnum status;
 
