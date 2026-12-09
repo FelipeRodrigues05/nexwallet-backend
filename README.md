@@ -160,6 +160,10 @@ Sobe: API (8000), workers de transação e transferência, PostgreSQL (5432), Ra
 Os papéis de execução e o plano de separação dos demais módulos estão em
 [`docs/microservices-migration.md`](docs/microservices-migration.md).
 
+A API tem hot reload: o container verifica `src/` a cada 2 s (`DEV_POLL_SECONDS`),
+recompila e reinicia o app via DevTools. Os workers rodam o jar empacotado; depois de
+mudar código deles, rode `docker compose up -d --build transaction-worker transfer-worker`.
+
 | Serviço | URL |
 |---|---|
 | API | http://localhost:8000 |

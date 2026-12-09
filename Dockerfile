@@ -17,10 +17,11 @@ EXPOSE 8000
 ENV MAVEN_OPTS="-Xms32m -Xmx256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
 ENV JAVA_DEV_OPTS="-Xms128m -Xmx512m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
 
-# Spring Boot DevTools monitors classpath changes and triggers restart automatically.
-# The source volume must be mounted at /app/src when running.
-# Shell form is needed to expand JAVA_DEV_OPTS; exec keeps Maven as PID 1 for signals.
-CMD ["sh", "-c", "exec ./mvnw spring-boot:run \"-Dspring-boot.run.jvmArguments=$JAVA_DEV_OPTS -Dspring.devtools.restart.enabled=true -Dspring.devtools.livereload.enabled=true\""]
+# Hot reload: docker/dev-run.sh recompiles src/ when it changes and then triggers a
+# DevTools restart. The source volume must be mounted at /app/src when running.
+COPY docker/dev-run.sh /usr/local/bin/dev-run.sh
+RUN chmod +x /usr/local/bin/dev-run.sh
+CMD ["/usr/local/bin/dev-run.sh"]
 
 
 # ─── Production build stage ───────────────────────────────────────────────────

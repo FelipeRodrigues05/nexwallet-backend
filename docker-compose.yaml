@@ -90,6 +90,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
+      # Stay on 17: Spring Boot 3.5's Flyway 11 supports PostgreSQL up to 17.
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U docker -d nexwallet"]
