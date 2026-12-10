@@ -89,11 +89,19 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 - Aprovação com disbursamento automático
 - Pagamento de parcelas
 
-### Compliance (BACEN/Receita Federal simulado)
-- KYC com validação matemática de CPF e CNPJ (dígitos verificadores reais)
-- AML: flagging automático de transações acima do limiar COAF (R$10.000)
-- Score de crédito interno baseado em histórico e saldo
-- Open Finance: modelo de consentimento (criar, autorizar, revogar)
+### Compliance (serviço separado: [`../compliance-engine`](../compliance-engine/README.md), em Go)
+- **Toda movimentação de dinheiro passa pelo compliance antes de acontecer.** O
+  `AccountFundsService` (único ponto que altera saldo) pede uma decisão ao
+  compliance-engine via RabbitMQ (request/reply). O engine dá uma nota de risco de 0 a 100
+  a partir do histórico do cliente: 0–50 recusa (HTTP 403), 51–80 segura para revisão
+  manual (HTTP 409; aprovada pelo analista, a nova tentativa passa), 81–100 aprova.
+  Sem resposta em 2 s, recusa (HTTP 503): o banco falha fechado.
+- KYC com validação matemática de CPF e CNPJ, AML (limiar COAF de R$10.000) e score de
+  crédito agora são servidos pelo engine, nas mesmas rotas `/kyc/...`.
+- As decisões do compliance chegam ao banco como eventos e são gravadas no log de auditoria.
+
+### Open Finance
+- Modelo de consentimento (criar, autorizar, revogar)
 
 ### Auditoria e Observabilidade
 - Log de auditoria persistido em banco para todas as ações críticas
@@ -116,7 +124,6 @@ dev.labs.nexwallet
 ├── audit/          (log de auditoria)
 ├── boleto/         (emissão, pagamento, expiração)
 ├── card/           (cartões, fatura, parcelamento, cashback, chargeback)
-├── compliance/     (KYC, AML, score de crédito)
 ├── investment/     (aplicação, resgate, catálogo de produtos, rendimento)
 ├── limit/          (limites operacionais por usuário)
 ├── loan/           (simulação, aprovação, parcelas)
@@ -143,6 +150,8 @@ As migrações são gerenciadas pelo **Flyway**:
 | V1 | `V1__initial_schema.sql` | Tabelas base: users, clients, accounts, cards, card_bills, transactions, transfers, pix_keys, pix_contacts, savings_boxes |
 | V2 | `V2__new_features.sql` | Novos módulos: KYC, AML, auditoria, OTP, dispositivos confiáveis, limites, cartão virtual, parcelamento, cashback, chargeback, PIX limits/QR/devolution/saque/agendado, boletos, empréstimos, produtos de investimento, Open Finance, pagamentos agendados |
 
+| V6 | `V6__compliance_engine_backfill.sql` | Publica `user.created`/`account.opened` de todos os usuários e contas existentes para o compliance-engine |
+
 Em um banco já existente, `baseline-on-migrate=true` garante que o Flyway execute apenas as migrações novas.
 
 ---
@@ -164,15 +173,27 @@ A API tem hot reload: o container verifica `src/` a cada 2 s (`DEV_POLL_SECONDS`
 recompila e reinicia o app via DevTools. Os workers rodam o jar empacotado; depois de
 mudar código deles, rode `docker compose up -d --build transaction-worker transfer-worker`.
 
+O `docker compose up` também sobe o **compliance-engine** (de `../compliance-engine`, que
+precisa estar clonado ao lado deste repositório), o banco dele e um gateway nginx na
+porta 8000: `/kyc/*` e `/compliance/*` vão para o engine, o resto para a API. Os clientes
+continuam com uma única URL base.
+
 | Serviço | URL |
 |---|---|
-| API | http://localhost:8000 |
+| Gateway (API + compliance) | http://localhost:8000 |
+| API direto (sem gateway) | http://localhost:8001 |
+| Compliance engine direto | http://localhost:8090 |
 | Swagger UI | http://localhost:8000/swagger-ui |
 | Actuator Health | http://localhost:8000/actuator/health |
 | Prometheus | http://localhost:9090 |
 | Grafana | http://localhost:3001 (admin/admin) |
 | RabbitMQ | http://localhost:15672 (guest/guest) |
 | Mailpit | http://localhost:8025 |
+
+### Kubernetes
+
+Manifests Kustomize em [`k8s/`](k8s/README.md): `k8s/kind-up.sh` sobe tudo num cluster
+kind local (API em http://localhost:18080); `k8s/overlays/prod` é a base para produção.
 
 ### Local (sem Docker)
 

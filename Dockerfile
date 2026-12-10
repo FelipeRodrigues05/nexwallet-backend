@@ -42,8 +42,9 @@ FROM eclipse-temurin:21-jre-jammy AS prod
 
 WORKDIR /app
 
-RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
-USER appuser
+# Numeric uid/gid: Kubernetes runAsNonRoot can only verify a numeric user.
+RUN addgroup --system --gid 10001 appgroup && adduser --system --uid 10001 --ingroup appgroup appuser
+USER 10001:10001
 
 COPY --from=builder /app/target/*.jar app.jar
 

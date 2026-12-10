@@ -1,5 +1,6 @@
 package dev.labs.nexwallet.account.service;
 
+import dev.labs.nexwallet.account.messaging.AccountEventPublisher;
 import dev.labs.nexwallet.account.dto.OpenAccountDTO;
 import dev.labs.nexwallet.account.enums.AccountStatusEnum;
 import dev.labs.nexwallet.account.enums.AccountTypeEnum;
@@ -29,6 +30,7 @@ class OpenAccountServiceTest {
     @Mock private AccountRepository accountRepository;
     @Mock private AccountNumberGenerator accountNumberGenerator;
     @Mock private FindUserService findUserService;
+    @Mock private AccountEventPublisher accountEventPublisher;
 
     @InjectMocks private OpenAccountService openAccountService;
 
@@ -48,7 +50,7 @@ class OpenAccountServiceTest {
         when(accountRepository.existsByUserIdAndType(1L, AccountTypeEnum.CHECKING)).thenReturn(false);
         when(accountNumberGenerator.generateAccount()).thenReturn("10000001");
         when(accountRepository.existsByNumber("10000001")).thenReturn(false);
-        when(accountRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         Account result = openAccountService.open(dto);
 
@@ -65,7 +67,7 @@ class OpenAccountServiceTest {
         when(accountNumberGenerator.generateAccount()).thenReturn("DUPLICATE", "UNIQUE");
         when(accountRepository.existsByNumber("DUPLICATE")).thenReturn(true);
         when(accountRepository.existsByNumber("UNIQUE")).thenReturn(false);
-        when(accountRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         Account result = openAccountService.open(dto);
 

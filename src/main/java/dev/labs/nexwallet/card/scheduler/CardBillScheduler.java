@@ -4,6 +4,7 @@ import dev.labs.nexwallet.card.service.CloseCardBillService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +19,7 @@ public class CardBillScheduler {
     private final CloseCardBillService closeCardBillService;
 
     @Scheduled(cron = "${app.card.bill.close.cron:0 0 0 1 * *}")
+    @SchedulerLock(name = "card-bill-close")
     public void closePreviousMonthBills() {
         YearMonth previous = YearMonth.now().minusMonths(1);
         log.info("Closing bills for {}/{}", previous.getMonthValue(), previous.getYear());

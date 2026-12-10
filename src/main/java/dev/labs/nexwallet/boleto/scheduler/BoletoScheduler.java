@@ -4,6 +4,7 @@ import dev.labs.nexwallet.boleto.service.ExpireBoletoService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,7 @@ public class BoletoScheduler {
     private final ExpireBoletoService expireBoletoService;
 
     @Scheduled(cron = "${app.boleto.expire.cron:0 0 1 * * *}")
+    @SchedulerLock(name = "boleto-expire-overdue")
     public void expireOverdueBoletos() {
         log.info("BoletoScheduler: expiring overdue boletos");
         try {

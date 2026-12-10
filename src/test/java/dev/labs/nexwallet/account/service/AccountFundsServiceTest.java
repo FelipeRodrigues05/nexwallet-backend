@@ -2,9 +2,16 @@ package dev.labs.nexwallet.account.service;
 
 import dev.labs.nexwallet.account.enums.AccountStatusEnum;
 import dev.labs.nexwallet.account.enums.AccountTypeEnum;
+import dev.labs.nexwallet.account.messaging.AccountEventPublisher;
 import dev.labs.nexwallet.account.model.Account;
+import dev.labs.nexwallet.account.screening.ComplianceScreeningClient;
+import dev.labs.nexwallet.account.screening.ComplianceScreeningClient.ScreeningDecision;
 import dev.labs.nexwallet.common.exception.AccountNotFoundException;
+import dev.labs.nexwallet.common.exception.ComplianceUnavailableException;
 import dev.labs.nexwallet.common.exception.InsufficientFundsException;
+import dev.labs.nexwallet.common.exception.MovementRejectedException;
+import dev.labs.nexwallet.common.exception.MovementUnderReviewException;
+import dev.labs.nexwallet.user.model.User;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,14 +28,18 @@ import org.mockito.quality.Strictness;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,6 +49,8 @@ class AccountFundsServiceTest {
     @Mock private EntityManager entityManager;
     @Mock private FindAccountService findAccountService;
     @Mock private Query lockQuery;
+    @Mock private ComplianceScreeningClient screeningClient;
+    @Mock private AccountEventPublisher accountEventPublisher;
 
     @InjectMocks private AccountFundsService accountFundsService;
 
@@ -60,6 +73,9 @@ class AccountFundsServiceTest {
         a.setType(AccountTypeEnum.CHECKING);
         a.setStatus(AccountStatusEnum.ACTIVE);
         a.setBalance(new BigDecimal(balance));
+        User owner = new User();
+        owner.setId(id * 100);
+        a.setUser(owner);
         return a;
     }
 
@@ -166,5 +182,79 @@ class AccountFundsServiceTest {
         accountFundsService.transferFunds(1L, 1L, new BigDecimal("100.00"), new BigDecimal("98.00"));
 
         assertThat(account.getBalance()).isEqualByComparingTo("998.00");
+    }
+
+    // ─── Compliance gate ─────────────────────────────────────────────────────────
+
+    private static ScreeningDecision decision(int score, String decision) {
+        return new ScreeningDecision(UUID.randomUUID(), score, decision, List.of());
+    }
+
+    @Test
+    void addFunds_shouldScreenTheCreditBeforeLocking() {
+        givenLockedRows(1L);
+
+        accountFundsService.addFunds(1L, new BigDecimal("50.00"));
+
+        InOrder order = inOrder(screeningClient, lockQuery);
+        order.verify(screeningClient).screen(eq(new BigDecimal("50.00")), isNull(), eq(account));
+        order.verify(lockQuery).getResultList();
+    }
+
+    @Test
+    void transferFunds_shouldScreenBothSidesWithTheDebitedAmount() {
+        givenLockedRows(1L, 2L);
+
+        accountFundsService.transferFunds(1L, 2L, new BigDecimal("100.00"), new BigDecimal("98.00"));
+
+        verify(screeningClient).screen(new BigDecimal("100.00"), account, other);
+    }
+
+    @Test
+    void rejectedMovement_shouldLockNothingChangeNothingAndPublishNothing() {
+        when(screeningClient.screen(any(), any(), any())).thenThrow(new MovementRejectedException(decision(30, "REJECTED")));
+
+        assertThatThrownBy(() -> accountFundsService.transferFunds(1L, 2L, new BigDecimal("100.00")))
+                .isInstanceOf(MovementRejectedException.class)
+                .hasMessageContaining("risk score 30");
+
+        verify(lockQuery, never()).getResultList();
+        verifyNoInteractions(accountEventPublisher);
+        assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+        assertThat(other.getBalance()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void heldMovement_shouldChangeNothing() {
+        when(screeningClient.screen(any(), any(), any())).thenThrow(new MovementUnderReviewException(decision(65, "REVIEW")));
+
+        assertThatThrownBy(() -> accountFundsService.subtractFunds(1L, new BigDecimal("10.00")))
+                .isInstanceOf(MovementUnderReviewException.class);
+
+        assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+        verifyNoInteractions(accountEventPublisher);
+    }
+
+    @Test
+    void complianceUnavailable_shouldFailClosed() {
+        when(screeningClient.screen(any(), any(), any()))
+                .thenThrow(new ComplianceUnavailableException("timed out", null));
+
+        assertThatThrownBy(() -> accountFundsService.addFunds(1L, new BigDecimal("10.00")))
+                .isInstanceOf(ComplianceUnavailableException.class);
+
+        assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void transferFunds_shouldPublishOneSignedBalanceEventPerAccountAfterFlushing() {
+        givenLockedRows(1L, 2L);
+
+        accountFundsService.transferFunds(1L, 2L, new BigDecimal("100.00"), new BigDecimal("98.00"));
+
+        InOrder order = inOrder(entityManager, accountEventPublisher);
+        order.verify(entityManager).flush();
+        order.verify(accountEventPublisher).balanceChanged(account, new BigDecimal("-100.00"));
+        order.verify(accountEventPublisher).balanceChanged(other, new BigDecimal("98.00"));
     }
 }

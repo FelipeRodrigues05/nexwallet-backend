@@ -1,0 +1,41 @@
+# Assumes an NGINX ingress controller and cert-manager; adjust to the cluster's.
+# The api permits /actuator/health, /info, /metrics and /prometheus without a token;
+# block /actuator at the edge (or a WAF rule) if they must not be public. Prometheus
+# scrapes the pods directly and does not need the ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [CHANGE-ME-api-domain]
+      secretName: api-tls
+  rules:
+    - host: CHANGE-ME-api-domain
+      http:
+        paths:
+          # KYC, credit score, AML and the review queue are served by the compliance-engine.
+          - path: /kyc
+            pathType: Prefix
+            backend:
+              service:
+                name: compliance-engine
+                port:
+                  name: http
+          - path: /compliance
+            pathType: Prefix
+            backend:
+              service:
+                name: compliance-engine
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  name: http

@@ -158,6 +158,23 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, request, "Missing parameter: " + ex.getParameterName());
     }
 
+    // Compliance screening. 403: the movement is refused for good. 409: held for an analyst;
+    // the same request succeeds once the case is approved. 503: no decision (fail closed).
+    @ExceptionHandler(MovementRejectedException.class)
+    public ResponseEntity<ErrorResponseDTO> handleMovementRejected(MovementRejectedException ex, WebRequest request) {
+        return buildResponse(HttpStatus.FORBIDDEN, request, ex.getMessage());
+    }
+
+    @ExceptionHandler(MovementUnderReviewException.class)
+    public ResponseEntity<ErrorResponseDTO> handleMovementUnderReview(MovementUnderReviewException ex, WebRequest request) {
+        return buildResponse(HttpStatus.CONFLICT, request, ex.getMessage());
+    }
+
+    @ExceptionHandler(ComplianceUnavailableException.class)
+    public ResponseEntity<ErrorResponseDTO> handleComplianceUnavailable(ComplianceUnavailableException ex, WebRequest request) {
+        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, request, ex.getMessage());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponseDTO> handleIllegalArgument(IllegalArgumentException ex, WebRequest request) {
         return buildResponse(HttpStatus.BAD_REQUEST, request, ex.getMessage());

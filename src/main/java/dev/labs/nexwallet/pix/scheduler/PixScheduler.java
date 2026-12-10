@@ -4,6 +4,7 @@ import dev.labs.nexwallet.pix.service.ProcessScheduledPixService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,7 @@ public class PixScheduler {
     private final ProcessScheduledPixService processScheduledPixService;
 
     @Scheduled(cron = "${app.scheduling.cron:0 0 8 * * *}")
+    @SchedulerLock(name = "pix-scheduled")
     public void processScheduledPix() {
         log.info("PixScheduler: processing scheduled PIX transactions");
         try {

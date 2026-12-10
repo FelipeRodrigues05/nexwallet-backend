@@ -1,0 +1,18 @@
+# Non-secret settings shared by every role. Secrets (DB_USERNAME, DB_PASSWORD,
+# RABBITMQ_USERNAME, RABBITMQ_PASSWORD, JWT_SECRET, DEFAULT_CLIENT_SECRET,
+# ENCRYPTION_KEY) live in the nexwallet-secrets Secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nexwallet-config
+data:
+  DB_URL: jdbc:postgresql://postgres:5432/nexwallet
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  MAIL_HOST: mailpit
+  MAIL_PORT: "1025"
+  DDL_AUTO: validate
+  CORS_ALLOWED_ORIGINS: http://localhost:3000
+  APP_ENVIRONMENT: k8s
+  # Size the heap from the container memory limit; restart instead of limping on OOM.
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC
