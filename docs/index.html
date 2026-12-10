@@ -534,6 +534,69 @@
       overflow: hidden;
     }
 
+    /* BENCHMARK */
+    #benchmark { scroll-margin-top: 70px; }
+
+    .benchmark-group { margin-top: 28px; }
+
+    .benchmark-group h3 {
+      font-size: 18px;
+      margin-bottom: 10px;
+    }
+
+    .benchmark-scroll {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    .benchmark-scroll:focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 3px;
+    }
+
+    .benchmark-table {
+      width: 100%;
+      min-width: 860px;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .benchmark-table th,
+    .benchmark-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .benchmark-table thead th {
+      color: var(--text-secondary);
+      background: var(--surface-2);
+      font-weight: 500;
+      white-space: normal;
+    }
+
+    .benchmark-table th:first-child,
+    .benchmark-table th[scope="rowgroup"] { text-align: left; }
+    .benchmark-table th[scope="rowgroup"] { font-weight: 400; }
+    .benchmark-table .benchmark-rps { color: var(--green); }
+    .benchmark-table tbody:last-child tr:last-child td { border-bottom: 0; }
+    .benchmark-table tbody:last-child th[scope="rowgroup"] { border-bottom: 0; }
+
+    .benchmark-notes {
+      max-width: 78ch;
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin-top: 22px;
+    }
+
+    .benchmark-notes p + p { margin-top: 9px; }
+    .benchmark-notes a { color: var(--blue); }
+
     /* FOOTER */
     footer {
       position: relative;
@@ -591,7 +654,7 @@
     @media (max-width: 768px) {
       nav { padding: 16px 20px; }
       .nav-links { gap: 16px; }
-      .nav-links a:not(.nav-cta) { display: none; }
+      .nav-links a:not(.nav-cta):not([href="#benchmark"]) { display: none; }
       .stats { grid-template-columns: repeat(2, 1fr); }
       .modules-grid { grid-template-columns: 1fr; }
       .stack-grid { grid-template-columns: 1fr; }
@@ -607,6 +670,7 @@
       <a href="#modules">Módulos</a>
       <a href="#stack">Stack</a>
       <a href="#arquitetura">Arquitetura</a>
+      <a href="#benchmark">Benchmark</a>
       <a href="#deploy">Deploy</a>
       <a href="https://github.com/FelipeRodrigues05/nexwallet-backend" class="nav-cta" target="_blank">GitHub →</a>
     </div>
@@ -863,6 +927,213 @@
 <span class="dim">├──</span> <span class="accent">transfer/</span>      <span class="dim">TED assíncrona via RabbitMQ</span>
 <span class="dim">├──</span> <span class="accent">twofa/</span>         <span class="dim">OTP 6 dígitos, dispositivos confiáveis</span>
 <span class="dim">└──</span> <span class="accent">shared/</span>        <span class="dim">utilitários, exceptions, response wrappers</span>
+    </div>
+  </section>
+
+  <!-- BENCHMARK -->
+  <section id="benchmark" aria-labelledby="benchmark-title">
+    <h2 class="section-title" id="benchmark-title">Benchmark de desempenho</h2>
+    <p class="section-desc">
+      <time datetime="2026-12-10">10 de dezembro de 2026</time> · 36 medições, 11.573.516 respostas HTTP 200 e zero erros.
+      As quatro rotas foram testadas com 1, 8 e 32 workers concorrentes.
+    </p>
+
+    <div class="benchmark-group">
+      <h3 id="benchmark-backend">Backend</h3>
+      <div class="benchmark-scroll" role="region" aria-labelledby="benchmark-backend" tabindex="0">
+        <table class="benchmark-table" aria-labelledby="benchmark-backend">
+          <thead>
+            <tr>
+              <th scope="col">Rota GET</th>
+              <th scope="col">Workers</th>
+              <th scope="col">HTTP 200</th>
+              <th scope="col">Req/s</th>
+              <th scope="col">Média (ms)</th>
+              <th scope="col">p50 (ms)</th>
+              <th scope="col">p95 (ms)</th>
+              <th scope="col">p99 (ms)</th>
+              <th scope="col">Média do 1% mais lento (ms)</th>
+              <th scope="col">1% low (req/s)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="rowgroup" rowspan="3"><code>/actuator/health/liveness</code></th>
+              <td>1</td>
+              <td>153.482</td>
+              <td class="benchmark-rps">15.560,1</td>
+              <td>0,063</td>
+              <td>0,057</td>
+              <td>0,089</td>
+              <td>0,126</td>
+              <td>0,289</td>
+              <td>3.465,8</td>
+            </tr>
+            <tr>
+              <td>8</td>
+              <td>405.595</td>
+              <td class="benchmark-rps">34.399,7</td>
+              <td>0,231</td>
+              <td>0,171</td>
+              <td>0,388</td>
+              <td>0,522</td>
+              <td>1,359</td>
+              <td>735,6</td>
+            </tr>
+            <tr>
+              <td>32</td>
+              <td>394.435</td>
+              <td class="benchmark-rps">32.533,2</td>
+              <td>0,974</td>
+              <td>0,281</td>
+              <td>5,347</td>
+              <td>11,934</td>
+              <td>18,261</td>
+              <td>54,8</td>
+            </tr>
+          </tbody>
+          <tbody>
+            <tr>
+              <th scope="rowgroup" rowspan="3"><code>/investment/products</code></th>
+              <td>1</td>
+              <td>15.949</td>
+              <td class="benchmark-rps">1.134,2</td>
+              <td>0,879</td>
+              <td>0,751</td>
+              <td>1,761</td>
+              <td>2,632</td>
+              <td>3,036</td>
+              <td>329,4</td>
+            </tr>
+            <tr>
+              <td>8</td>
+              <td>102.852</td>
+              <td class="benchmark-rps">8.598,5</td>
+              <td>0,926</td>
+              <td>0,750</td>
+              <td>1,883</td>
+              <td>3,661</td>
+              <td>4,553</td>
+              <td>219,6</td>
+            </tr>
+            <tr>
+              <td>32</td>
+              <td>116.994</td>
+              <td class="benchmark-rps">9.749,0</td>
+              <td>3,274</td>
+              <td>1,245</td>
+              <td>9,004</td>
+              <td>12,198</td>
+              <td>14,569</td>
+              <td>68,6</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="benchmark-group">
+      <h3 id="benchmark-compliance-engine">Compliance engine</h3>
+      <div class="benchmark-scroll" role="region" aria-labelledby="benchmark-compliance-engine" tabindex="0">
+        <table class="benchmark-table" aria-labelledby="benchmark-compliance-engine">
+          <thead>
+            <tr>
+              <th scope="col">Rota GET</th>
+              <th scope="col">Workers</th>
+              <th scope="col">HTTP 200</th>
+              <th scope="col">Req/s</th>
+              <th scope="col">Média (ms)</th>
+              <th scope="col">p50 (ms)</th>
+              <th scope="col">p95 (ms)</th>
+              <th scope="col">p99 (ms)</th>
+              <th scope="col">Média do 1% mais lento (ms)</th>
+              <th scope="col">1% low (req/s)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="rowgroup" rowspan="3"><code>/health/liveness</code></th>
+              <td>1</td>
+              <td>2.388.302</td>
+              <td class="benchmark-rps">198.872,1</td>
+              <td>0,004</td>
+              <td>0,003</td>
+              <td>0,008</td>
+              <td>0,023</td>
+              <td>0,078</td>
+              <td>12.776,8</td>
+            </tr>
+            <tr>
+              <td>8</td>
+              <td>2.002.034</td>
+              <td class="benchmark-rps">168.068,9</td>
+              <td>0,046</td>
+              <td>0,014</td>
+              <td>0,233</td>
+              <td>0,699</td>
+              <td>1,024</td>
+              <td>976,3</td>
+            </tr>
+            <tr>
+              <td>32</td>
+              <td>2.548.511</td>
+              <td class="benchmark-rps">211.700,4</td>
+              <td>0,150</td>
+              <td>0,016</td>
+              <td>0,191</td>
+              <td>5,411</td>
+              <td>9,409</td>
+              <td>106,3</td>
+            </tr>
+          </tbody>
+          <tbody>
+            <tr>
+              <th scope="rowgroup" rowspan="3"><code>/kyc/credit-score/7</code></th>
+              <td>1</td>
+              <td>872.409</td>
+              <td class="benchmark-rps">72.657,2</td>
+              <td>0,013</td>
+              <td>0,008</td>
+              <td>0,023</td>
+              <td>0,109</td>
+              <td>0,184</td>
+              <td>5.436,6</td>
+            </tr>
+            <tr>
+              <td>8</td>
+              <td>1.188.621</td>
+              <td class="benchmark-rps">98.597,2</td>
+              <td>0,080</td>
+              <td>0,034</td>
+              <td>0,359</td>
+              <td>0,866</td>
+              <td>1,288</td>
+              <td>776,3</td>
+            </tr>
+            <tr>
+              <td>32</td>
+              <td>1.384.332</td>
+              <td class="benchmark-rps">113.345,5</td>
+              <td>0,281</td>
+              <td>0,039</td>
+              <td>0,317</td>
+              <td>8,261</td>
+              <td>18,018</td>
+              <td>55,5</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="benchmark-notes">
+      <p>Cada configuração teve 3 segundos de aquecimento e três medições de 4 segundos. As tabelas
+        mostram a mediana de cada métrica e somam as respostas HTTP 200 das três medições.</p>
+      <p>Os testes rodaram no próprio processo. O backend usou H2 em memória e o compliance calculou
+        o score com dados de teste. As medições cobrem o processamento local de cada rota.</p>
+      <p>O <strong>1% low</strong> divide 1.000 pela latência média, em milissegundos, do 1% das respostas
+        mais lentas. O resultado é a taxa equivalente de um único worker em série.</p>
+      <p><a href="http-benchmark.md">Relatório completo, dados por medição e comandos para reproduzir</a></p>
     </div>
   </section>
 
