@@ -5,6 +5,7 @@ import dev.labs.nexwallet.investment.service.ProductEarningsService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +19,7 @@ public class InvestmentScheduler {
     private final ProductEarningsService productEarningsService;
 
     @Scheduled(cron = "${app.investment.scheduler.cron:0 0 0 * * *}")
+    @SchedulerLock(name = "investment-daily-earnings")
     public void applyDailyEarnings() {
         log.info("InvestmentScheduler: starting daily earnings processing");
         try {
@@ -29,6 +31,7 @@ public class InvestmentScheduler {
     }
 
     @Scheduled(cron = "${app.investment.scheduler.cron:0 0 0 * * *}")
+    @SchedulerLock(name = "investment-product-earnings")
     public void applyProductEarnings() {
         log.info("InvestmentScheduler: starting product earnings processing");
         try {

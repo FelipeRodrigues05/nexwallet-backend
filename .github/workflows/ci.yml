@@ -41,6 +41,21 @@ jobs:
       - name: Verify project
         run: ./mvnw --batch-mode --no-transfer-progress verify
 
+      # The overlays include the compliance-engine's manifests from the sibling repository
+      # (../compliance-engine). If that repository is private, give this workflow a token
+      # with read access to it (token: input below).
+      - name: Check out the compliance-engine
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: ${{ github.repository_owner }}/compliance-engine
+          path: .ci/compliance-engine
+
+      - name: Render Kubernetes manifests
+        run: |
+          ln -sfn "$PWD/.ci/compliance-engine" ../compliance-engine
+          kubectl kustomize k8s/overlays/dev > /dev/null
+          kubectl kustomize k8s/overlays/prod > /dev/null
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

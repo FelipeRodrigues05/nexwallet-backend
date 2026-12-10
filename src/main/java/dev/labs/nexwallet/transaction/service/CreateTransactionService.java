@@ -10,8 +10,6 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 
@@ -37,23 +35,8 @@ public class CreateTransactionService {
         transaction.setStatus(TransactionStatusEnum.PENDING);
 
         transactionRepository.save(transaction);
-        publishAfterCommit(transaction.getId());
+        transactionPublisher.publish(transaction.getId());
 
         log.debug("Transaction queued: id={} type={} amount={}", transaction.getId(), data.type(), data.amount());
-    }
-
-    // The worker loads the transaction by id, so the message must not arrive before the
-    // row is committed (and must not be sent at all if the transaction rolls back).
-    private void publishAfterCommit(Long transactionId) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            transactionPublisher.publish(transactionId);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                transactionPublisher.publish(transactionId);
-            }
-        });
     }
 }

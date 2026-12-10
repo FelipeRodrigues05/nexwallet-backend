@@ -1,0 +1,109 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Local cluster (kind): everything in-cluster, dev credentials, api on localhost:18080.
+# See k8s/README.md, or run k8s/kind-up.sh.
+namespace: nexwallet
+
+resources:
+  - ../../base
+  - postgres.yaml
+  - rabbitmq.yaml
+  - mailpit.yaml
+  # The compliance-engine (sibling repository): the bank refuses every money movement
+  # it does not approve, so they are deployed together.
+  - ../../../../compliance-engine/deploy/k8s/base
+  - compliance-postgres.yaml
+
+# Dev-only values, same as docker-compose.yaml. Never reuse them outside a local cluster.
+secretGenerator:
+  - name: nexwallet-secrets
+    literals:
+      - DB_USERNAME=docker
+      - DB_PASSWORD=password
+      - RABBITMQ_USERNAME=guest
+      - RABBITMQ_PASSWORD=guest
+      - JWT_SECRET=nexwallet-super-secret-key-change-in-production
+      - DEFAULT_CLIENT_SECRET=nexwallet-secret
+      - ENCRYPTION_KEY=Nexwallet2025DevKeyABC!!!!!!!!!!
+      - BACKOFFICE_CLIENT_SECRET=nexwallet-backoffice-secret
+  - name: compliance-engine-secrets
+    literals:
+      - DB_PASSWORD=compliance
+      - DATABASE_URL=postgres://compliance:compliance@compliance-postgres:5432/compliance?sslmode=disable
+      - AMQP_URL=amqp://guest:guest@rabbitmq:5672/
+      - JWT_SECRET=nexwallet-super-secret-key-change-in-production
+
+configMapGenerator:
+  - name: nexwallet-config
+    behavior: merge
+    literals:
+      - APP_ENVIRONMENT=kind
+
+patches:
+  # In-cluster dependencies start at the same time as the apps; wait for them instead of
+  # crash-looping through Flyway's connection error.
+  - target:
+      kind: Deployment
+      labelSelector: app.kubernetes.io/component
+    patch: |-
+      - op: add
+        path: /spec/template/spec/initContainers
+        value:
+          - name: wait-for-dependencies
+            image: busybox:1.37
+            command:
+              - sh
+              - -c
+              - |
+                for target in postgres:5432 compliance-postgres:5432 rabbitmq:5672; do
+                  until nc -z -w 2 "${target%:*}" "${target#*:}"; do
+                    echo "waiting for $target"; sleep 2
+                  done
+                done
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests: {cpu: 10m, memory: 8Mi}
+              limits: {memory: 16Mi}
+  # Reach the api from the host through the kind port mapping (kind-config.yaml).
+  - target:
+      kind: Service
+      name: api
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30080
+
+  # One engine replica is enough on a laptop.
+  - target:
+      kind: Deployment
+      name: compliance-engine
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  # Reach the engine's API directly from the host (kind-config.yaml maps 18090).
+  - target:
+      kind: Service
+      name: compliance-engine
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30090
+
+images:
+  - name: nexwallet-backend
+    newName: nexwallet-backend
+    newTag: dev
+  - name: compliance-engine
+    newName: compliance-engine
+    newTag: dev

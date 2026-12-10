@@ -1,0 +1,181 @@
+package dev.labs.nexwallet.account.screening;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.labs.nexwallet.account.model.Account;
+import dev.labs.nexwallet.common.config.messaging.RabbitMQConfig;
+import dev.labs.nexwallet.common.exception.ComplianceUnavailableException;
+import dev.labs.nexwallet.common.exception.MovementRejectedException;
+import dev.labs.nexwallet.common.exception.MovementUnderReviewException;
+import dev.labs.nexwallet.common.messaging.EventContext;
+import dev.labs.nexwallet.common.messaging.EventEnvelope;
+import dev.labs.nexwallet.common.messaging.EventTypes;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Asks the compliance-engine, over RabbitMQ request/reply, whether money may move.
+ *
+ * <p>Fails closed: if the engine does not answer within the timeout, is not running (the
+ * request is returned as unroutable), or answers something unreadable, the movement is
+ * refused with {@link ComplianceUnavailableException}. A REVIEW decision refuses it too
+ * ({@link MovementUnderReviewException}); an analyst's approval lets the customer's retry
+ * of the same movement through.
+ *
+ * <p>The request is not written to the outbox: it changes nothing in the bank and the
+ * caller needs the answer now. The engine stores every decision, so a redelivered request
+ * gets the same answer.
+ */
+@Component
+public class ComplianceScreeningClient {
+
+    private static final Logger log = LoggerFactory.getLogger(ComplianceScreeningClient.class);
+
+    private final RabbitTemplate rpcTemplate;
+    private final ObjectMapper objectMapper;
+    private final boolean enabled;
+    private final Duration timeout;
+
+    public ComplianceScreeningClient(ConnectionFactory connectionFactory,
+                                     ObjectMapper objectMapper,
+                                     @Value("${app.compliance.screening.enabled:true}") boolean enabled,
+                                     @Value("${app.compliance.screening.timeout:2s}") Duration timeout) {
+        this.objectMapper = objectMapper;
+        this.enabled = enabled;
+        this.timeout = timeout;
+        // A template of its own: the shared one has other timeouts, and defining a
+        // RabbitTemplate bean would replace Spring Boot's.
+        this.rpcTemplate = new RabbitTemplate(connectionFactory);
+        this.rpcTemplate.setReplyTimeout(timeout.toMillis());
+        this.rpcTemplate.setMandatory(true);
+        if (!enabled) {
+            log.warn("Compliance screening is DISABLED (app.compliance.screening.enabled=false): "
+                    + "every money movement is allowed without a risk decision");
+        }
+    }
+
+    /** Screens money leaving {@code debit} (or null) and arriving at {@code credit} (or null). */
+    public ScreeningDecision screen(BigDecimal amount, Account debit, Account credit) {
+        if (!enabled) {
+            return ScreeningDecision.SKIPPED;
+        }
+        EventEnvelope request = request(amount, debit, credit);
+        Message reply;
+        try {
+            reply = rpcTemplate.sendAndReceive("", RabbitMQConfig.COMPLIANCE_SCREENING_QUEUE, toMessage(request));
+        } catch (AmqpException e) {
+            // Includes AmqpMessageReturnedException: the engine's queue does not exist.
+            log.error("Compliance screening failed for request {}: {}", request.eventId(), e.getMessage());
+            throw new ComplianceUnavailableException("Compliance check unavailable, try again later", e);
+        }
+        if (reply == null) {
+            log.error("Compliance screening timed out after {} for request {}", timeout, request.eventId());
+            throw new ComplianceUnavailableException("Compliance check timed out, try again later", null);
+        }
+
+        ScreeningDecision decision = parse(reply, request.eventId());
+        log.info("Movement screened: requestId={} screeningId={} amount={} score={} decision={}",
+                request.eventId(), decision.screeningId(), amount, decision.score(), decision.decision());
+        return switch (decision.decision()) {
+            case "APPROVED" -> decision;
+            case "REVIEW" -> throw new MovementUnderReviewException(decision);
+            case "REJECTED" -> throw new MovementRejectedException(decision);
+            default -> throw new ComplianceUnavailableException(
+                    "Unknown compliance decision " + decision.decision(), null);
+        };
+    }
+
+    private EventEnvelope request(BigDecimal amount, Account debit, Account credit) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("amount", amount);
+        payload.put("debit", party(debit));
+        payload.put("credit", party(credit));
+
+        UUID eventId = UUID.randomUUID();
+        EventEnvelope cause = EventContext.current();
+        return new EventEnvelope(
+                eventId,
+                EventTypes.COMPLIANCE_SCREENING_REQUESTED,
+                EventTypes.CURRENT_VERSION,
+                Instant.now(),
+                cause != null ? cause.correlationId() : eventId.toString(),
+                cause != null ? cause.eventId().toString() : null,
+                objectMapper.valueToTree(payload));
+    }
+
+    private static Map<String, Object> party(Account account) {
+        if (account == null) return null;
+        Map<String, Object> party = new LinkedHashMap<>();
+        party.put("accountId", account.getId());
+        party.put("userId", account.getUser().getId());
+        party.put("accountOpenedAt", openedAt(account));
+        party.put("balance", account.getBalance());
+        return party;
+    }
+
+    /** Account timestamps are LocalDateTime written in the JVM's zone. */
+    public static Instant openedAt(Account account) {
+        return account.getCreatedAt() == null
+                ? Instant.now()
+                : account.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant();
+    }
+
+    private Message toMessage(EventEnvelope request) {
+        MessageProperties properties = new MessageProperties();
+        properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        properties.setMessageId(request.eventId().toString());
+        properties.setType(request.eventType());
+        properties.setDeliveryMode(MessageDeliveryMode.NON_PERSISTENT);
+        // Not worth deciding once the bank has stopped waiting.
+        properties.setExpiration(String.valueOf(timeout.toMillis()));
+        try {
+            return new Message(objectMapper.writeValueAsBytes(request), properties);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialize screening request", e);
+        }
+    }
+
+    private ScreeningDecision parse(Message reply, UUID requestId) {
+        try {
+            EventEnvelope envelope = objectMapper.readValue(reply.getBody(), EventEnvelope.class);
+            if (!EventTypes.COMPLIANCE_SCREENING_DECIDED.equals(envelope.eventType())) {
+                throw new IOException("unexpected reply type " + envelope.eventType());
+            }
+            ScreeningDecision decision = objectMapper.treeToValue(envelope.payload(), ScreeningDecision.class);
+            if (decision.decision() == null) {
+                throw new IOException("reply without a decision");
+            }
+            return decision;
+        } catch (IOException e) {
+            log.error("Unreadable compliance reply to request {}: {}", requestId, e.getMessage());
+            throw new ComplianceUnavailableException("Compliance check returned an unreadable answer", e);
+        }
+    }
+
+    /** The engine's answer. Reasons explain the score, largest penalty first. */
+    public record ScreeningDecision(UUID screeningId, int score, String decision, List<Reason> reasons) {
+
+        static final ScreeningDecision SKIPPED = new ScreeningDecision(null, 100, "APPROVED", List.of());
+
+        public record Reason(String side, String code, int points, String detail) {
+        }
+    }
+}

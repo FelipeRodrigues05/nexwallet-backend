@@ -1,0 +1,21 @@
+# kind create cluster --name nexwallet --config k8s/overlays/dev/kind-config.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # Host ports sit next to docker compose's (8000, 8025) instead of on them, so both
+      # stacks can run side by side. Bound to localhost only.
+      # api Service (NodePort 30080) -> http://localhost:18080
+      - containerPort: 30080
+        hostPort: 18080
+        listenAddress: 127.0.0.1
+      # Mailpit UI (NodePort 30825) -> http://localhost:18025
+      - containerPort: 30825
+        hostPort: 18025
+        listenAddress: 127.0.0.1
+      # compliance-engine Service (NodePort 30090) -> http://localhost:18090
+      # (added later: recreate an older cluster with `kind-up.sh --delete` to get it)
+      - containerPort: 30090
+        hostPort: 18090
+        listenAddress: 127.0.0.1

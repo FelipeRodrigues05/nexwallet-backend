@@ -11,7 +11,8 @@ The repository now produces one application image that can run in three explicit
 | `transfer-worker`    | Turn a transfer into debit/credit transaction commands and publish completion | `transfer.queue`                                        |
 
 Set the role with `NEXWALLET_RUNTIME_ROLE`. `docker compose up --build` starts all
-three processes. Worker roles are non-web processes and do not run scheduled jobs or
+three processes; on Kubernetes each role is its own Deployment (`k8s/`, see
+[`k8s/README.md`](../k8s/README.md)). Worker roles are non-web processes and do not run scheduled jobs or
 client seeders. The old `domain` component tree and its competing listeners have been
 removed.
 
@@ -51,7 +52,7 @@ both brokers during decomposition would add operational cost without fixing boun
 | `investment`   | `investment-service`  | Product catalog, positions, earnings              | `investment.applied`, `investment.redeemed`, `investment.earnings-posted` |
 | `loan`         | `loan-service`        | Loans and installments                            | `loan.approved`, `loan.disbursement-requested`, `loan.installment-paid`   |
 | `limit`        | `limit-service`       | Operational limits and usage                      | `limit.reservation-requested`, `limit.reserved`, `limit.released`         |
-| `compliance`   | `compliance-service`  | KYC/AML cases and credit assessments              | `compliance.kyc-completed`, `compliance.aml-flagged`                      |
+| `compliance`   | `compliance-engine` ✅ | KYC/AML cases, transaction screening, credit score | `compliance.kyc-completed`, `compliance.aml-flagged`, `compliance.transaction-held`, `compliance.transaction-rejected`, `compliance.review-decided`; serves the `compliance.screening` request/reply |
 | `openfinance`  | `openfinance-service` | Consents and provider connections                 | `openfinance.consent-authorized`, `openfinance.consent-revoked`           |
 | `scheduling`   | `scheduling-service`  | Scheduled payment definitions/runs                | `schedule.due`, `schedule.executed`, `schedule.failed`                    |
 | `audit`        | `audit-service`       | Immutable audit records                           | consumes all domain events; publishes `audit.recorded` only when needed   |
@@ -63,11 +64,21 @@ The duplicate legacy `domain` tree has been removed; it does not become another 
 
 ## Extraction sequence
 
-1. **Stabilize messaging.** The first slice implements independent API/worker roles and
-   removes duplicate consumers. The next slice adds event envelopes, idempotency,
-   publisher confirms, and an outbox.
+1. **Stabilize messaging.** Done: independent API/worker roles without duplicate
+   consumers; every message is an `EventEnvelope` written to a transactional outbox
+   (`outbox_events`) and sent by `OutboxRelay` with publisher confirms and returns;
+   consumers are idempotent through `processed_events`; each role runs as its own
+   Kubernetes Deployment; scheduled jobs take a ShedLock row so the api can run several
+   replicas. Still open: queue-depth autoscaling for workers (KEDA).
 2. **Identity and controls.** Extract `auth`, `user`, `twofa`, `compliance`, and `audit`.
    Put JWT validation at an API gateway and pass an authenticated subject downstream.
+   - `compliance` **done**: the Go service in `../compliance-engine` (own repository,
+     database, Flyway-equivalent migrations, Dockerfile and manifests). The bank screens
+     every balance change through it (request/reply on `compliance.screening`, fail
+     closed) and publishes `user.created`, `account.opened` and `account.balance-changed`
+     on the `nexwallet.events` topic exchange, from which the engine builds each
+     customer's history. Still shared: the HS256 `JWT_SECRET`, until the gateway
+     validates tokens; the local gateway is an nginx container in docker compose.
 3. **Ledger core.** Make `account` the balance owner, then give `transaction`, `transfer`,
    and `limit` their own schemas. Replace entity parameters with IDs and implement the
    transfer reservation/commit/compensation saga.

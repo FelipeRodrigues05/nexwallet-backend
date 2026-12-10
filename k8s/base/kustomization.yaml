@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The three runtime roles of the current deployable (docs/microservices-migration.md).
+# Infrastructure (PostgreSQL, RabbitMQ, mail) and the nexwallet-secrets Secret come from
+# the overlay: in-cluster for dev, managed services and an external secret store for prod.
+namespace: nexwallet
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: nexwallet
+    includeSelectors: false
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - api.yaml
+  - transaction-worker.yaml
+  - transfer-worker.yaml
+
+images:
+  - name: nexwallet-backend
+    newName: nexwallet-backend
+    newTag: latest

@@ -1,6 +1,7 @@
 package dev.labs.nexwallet.common.config;
 
 import dev.labs.nexwallet.account.service.AccountFundsService;
+import dev.labs.nexwallet.common.messaging.IdempotentConsumer;
 import dev.labs.nexwallet.transaction.messaging.TransactionConsumer;
 import dev.labs.nexwallet.transaction.messaging.TransactionPublisher;
 import dev.labs.nexwallet.transaction.messaging.TransactionResponseConsumer;
@@ -22,13 +23,14 @@ class RuntimeRoleIsolationTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(WorkerConsumersConfiguration.class)
             .withBean(TransactionRepository.class, () -> interfaceStub(TransactionRepository.class))
-            .withBean(AccountFundsService.class, () -> new AccountFundsService(null, null))
+            .withBean(AccountFundsService.class, () -> new AccountFundsService(null, null, null, null))
             .withBean(TransactionPublisher.class, () -> new TransactionPublisher(null))
             .withBean(CompleteTransactionService.class, () -> new CompleteTransactionService(null))
             .withBean(TransferRepository.class, () -> interfaceStub(TransferRepository.class))
             .withBean(CreateTransactionService.class, () -> new CreateTransactionService(null, null, null))
             .withBean(TransferPublisher.class, () -> new TransferPublisher(null))
-            .withBean(CompleteTransferService.class, () -> new CompleteTransferService(null));
+            .withBean(CompleteTransferService.class, () -> new CompleteTransferService(null))
+            .withBean(IdempotentConsumer.class, () -> new IdempotentConsumer(null));
 
     @Test
     void apiRoleStartsOnlyResponseConsumers() {

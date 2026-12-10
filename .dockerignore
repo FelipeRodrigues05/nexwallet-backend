@@ -1,0 +1,9 @@
+# Keep the build context small: the image builds from pom.xml and src/ only.
+.git
+.idea
+target
+k8s
+grafana
+docs
+*.md
+insomnia-collection.json

@@ -1,0 +1,44 @@
+#!/bin/sh
+# Creates (or reuses) a local kind cluster, builds the image, loads it into the cluster
+# and deploys the dev overlay. Needs docker, kind and kubectl on PATH.
+#   k8s/kind-up.sh            build + deploy
+#   k8s/kind-up.sh --delete   delete the cluster
+set -eu
+
+CLUSTER="${KIND_CLUSTER:-nexwallet}"
+IMAGE=nexwallet-backend:dev
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+COMPLIANCE_IMAGE=compliance-engine:dev
+COMPLIANCE_ROOT="${COMPLIANCE_ENGINE_DIR:-$ROOT/../compliance-engine}"
+
+if [ "${1:-}" = "--delete" ]; then
+  kind delete cluster --name "$CLUSTER"
+  exit 0
+fi
+
+if ! kind get clusters | grep -qx "$CLUSTER"; then
+  kind create cluster --name "$CLUSTER" --config "$ROOT/k8s/overlays/dev/kind-config.yaml"
+fi
+kubectl config use-context "kind-$CLUSTER" >/dev/null
+
+docker build --target prod -t "$IMAGE" "$ROOT"
+kind load docker-image "$IMAGE" --name "$CLUSTER"
+# The compliance-engine lives next to this repository; the bank needs it to move money.
+docker build -t "$COMPLIANCE_IMAGE" "$COMPLIANCE_ROOT"
+kind load docker-image "$COMPLIANCE_IMAGE" --name "$CLUSTER"
+
+kubectl apply -k "$ROOT/k8s/overlays/dev"
+# The image tag does not change between builds, so restart to pick up the new image.
+kubectl -n nexwallet rollout restart deployment/api deployment/transaction-worker deployment/transfer-worker \
+  deployment/compliance-engine
+kubectl -n nexwallet rollout status statefulset/postgres --timeout=180s
+kubectl -n nexwallet rollout status statefulset/compliance-postgres --timeout=180s
+kubectl -n nexwallet rollout status statefulset/rabbitmq --timeout=180s
+for d in api transaction-worker transfer-worker compliance-engine; do
+  kubectl -n nexwallet rollout status "deployment/$d" --timeout=300s
+done
+
+echo
+echo "API:     http://localhost:18080   (Swagger: http://localhost:18080/swagger-ui)"
+echo "Mailpit: http://localhost:18025"
+echo "Compliance engine: http://localhost:18090   (/kyc, /compliance)"
