@@ -3,7 +3,7 @@
 ![Java](https://img.shields.io/badge/Java-21-blue?style=flat&logo=java)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.3-success?style=flat&logo=springboot)
 ![License](https://img.shields.io/github/license/FelipeRodrigues05/febank-backend)
-![MySQL](https://img.shields.io/badge/MySQL-8.0-informational?style=flat&logo=mysql)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-informational?style=flat&logo=postgresql)
 ![OAuth2](https://img.shields.io/badge/Auth-OAuth2.0-yellow?style=flat&logo=jsonwebtokens)
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-3-orange?style=flat&logo=rabbitmq)
 ![Flyway](https://img.shields.io/badge/Migrations-Flyway-red?style=flat)
@@ -18,7 +18,7 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 |---|---|
 | Runtime | Java 21 + Spring Boot 3.5.3 |
 | Segurança | Spring Security + JWT HMAC256 + OAuth 2.0 Client Credentials |
-| Banco de Dados | MySQL 8 + Spring Data JPA + Flyway |
+| Banco de Dados | PostgreSQL 17 + Spring Data JPA + Flyway |
 | Mensageria | RabbitMQ (transações e transferências assíncronas) |
 | Observabilidade | Spring Actuator + Micrometer + Prometheus + Grafana |
 | E-mail | Spring Mail + Mailpit (dev) |
@@ -89,11 +89,19 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 - Aprovação com disbursamento automático
 - Pagamento de parcelas
 
-### Compliance (BACEN/Receita Federal simulado)
-- KYC com validação matemática de CPF e CNPJ (dígitos verificadores reais)
-- AML: flagging automático de transações acima do limiar COAF (R$10.000)
-- Score de crédito interno baseado em histórico e saldo
-- Open Finance: modelo de consentimento (criar, autorizar, revogar)
+### Compliance (serviço separado: [`../compliance-engine`](../compliance-engine/README.md), em Go)
+- **Toda movimentação de dinheiro passa pelo compliance antes de acontecer.** O
+  `AccountFundsService` (único ponto que altera saldo) pede uma decisão ao
+  compliance-engine via RabbitMQ (request/reply). O engine dá uma nota de risco de 0 a 100
+  a partir do histórico do cliente: 0–50 recusa (HTTP 403), 51–80 segura para revisão
+  manual (HTTP 409; aprovada pelo analista, a nova tentativa passa), 81–100 aprova.
+  Sem resposta em 2 s, recusa (HTTP 503): o banco falha fechado.
+- KYC com validação matemática de CPF e CNPJ, AML (limiar COAF de R$10.000) e score de
+  crédito agora são servidos pelo engine, nas mesmas rotas `/kyc/...`.
+- As decisões do compliance chegam ao banco como eventos e são gravadas no log de auditoria.
+
+### Open Finance
+- Modelo de consentimento (criar, autorizar, revogar)
 
 ### Auditoria e Observabilidade
 - Log de auditoria persistido em banco para todas as ações críticas
@@ -110,13 +118,12 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 O projeto segue arquitetura modular por domínio. Cada módulo é independente e tem sua própria estrutura interna:
 
 ```
-com.spring.bank
+dev.labs.nexwallet
 ├── account/        (contas, abertura, movimentação)
 ├── auth/           (OAuth2, JWT, clientes)
 ├── audit/          (log de auditoria)
 ├── boleto/         (emissão, pagamento, expiração)
 ├── card/           (cartões, fatura, parcelamento, cashback, chargeback)
-├── compliance/     (KYC, AML, score de crédito)
 ├── investment/     (aplicação, resgate, catálogo de produtos, rendimento)
 ├── limit/          (limites operacionais por usuário)
 ├── loan/           (simulação, aprovação, parcelas)
@@ -143,6 +150,8 @@ As migrações são gerenciadas pelo **Flyway**:
 | V1 | `V1__initial_schema.sql` | Tabelas base: users, clients, accounts, cards, card_bills, transactions, transfers, pix_keys, pix_contacts, savings_boxes |
 | V2 | `V2__new_features.sql` | Novos módulos: KYC, AML, auditoria, OTP, dispositivos confiáveis, limites, cartão virtual, parcelamento, cashback, chargeback, PIX limits/QR/devolution/saque/agendado, boletos, empréstimos, produtos de investimento, Open Finance, pagamentos agendados |
 
+| V6 | `V6__compliance_engine_backfill.sql` | Publica `user.created`/`account.opened` de todos os usuários e contas existentes para o compliance-engine |
+
 Em um banco já existente, `baseline-on-migrate=true` garante que o Flyway execute apenas as migrações novas.
 
 ---
@@ -152,14 +161,28 @@ Em um banco já existente, `baseline-on-migrate=true` garante que o Flyway execu
 ### Com Docker Compose
 
 ```bash
-docker compose up
+docker compose up --build
 ```
 
-Sobe: API (8000), MySQL (3306), RabbitMQ (5672 / UI 15672), Mailpit (1025 / UI 8025), Prometheus (9090), Grafana (3001).
+Sobe: API (8000), workers de transação e transferência, PostgreSQL (5432), RabbitMQ
+(5672 / UI 15672), Mailpit (1025 / UI 8025), Prometheus (9090) e Grafana (3001).
+Os papéis de execução e o plano de separação dos demais módulos estão em
+[`docs/microservices-migration.md`](docs/microservices-migration.md).
+
+A API tem hot reload: o container verifica `src/` a cada 2 s (`DEV_POLL_SECONDS`),
+recompila e reinicia o app via DevTools. Os workers rodam o jar empacotado; depois de
+mudar código deles, rode `docker compose up -d --build transaction-worker transfer-worker`.
+
+O `docker compose up` também sobe o **compliance-engine** (de `../compliance-engine`, que
+precisa estar clonado ao lado deste repositório), o banco dele e um gateway nginx na
+porta 8000: `/kyc/*` e `/compliance/*` vão para o engine, o resto para a API. Os clientes
+continuam com uma única URL base.
 
 | Serviço | URL |
 |---|---|
-| API | http://localhost:8000 |
+| Gateway (API + compliance) | http://localhost:8000 |
+| API direto (sem gateway) | http://localhost:8001 |
+| Compliance engine direto | http://localhost:8090 |
 | Swagger UI | http://localhost:8000/swagger-ui |
 | Actuator Health | http://localhost:8000/actuator/health |
 | Prometheus | http://localhost:9090 |
@@ -167,11 +190,16 @@ Sobe: API (8000), MySQL (3306), RabbitMQ (5672 / UI 15672), Mailpit (1025 / UI 8
 | RabbitMQ | http://localhost:15672 (guest/guest) |
 | Mailpit | http://localhost:8025 |
 
+### Kubernetes
+
+Manifests Kustomize em [`k8s/`](k8s/README.md): `k8s/kind-up.sh` sobe tudo num cluster
+kind local (API em http://localhost:18080); `k8s/overlays/prod` é a base para produção.
+
 ### Local (sem Docker)
 
 ```bash
-export DB_URL=jdbc:mysql://localhost:3306/nexwallet
-export DB_USERNAME=root
+export DB_URL=jdbc:postgresql://localhost:5432/nexwallet
+export DB_USERNAME=postgres
 export DB_PASSWORD=senha
 export RABBITMQ_HOST=localhost
 export JWT_SECRET=seu-secret-de-32-chars-ou-mais
@@ -226,9 +254,9 @@ Cobertura atual: **~82 testes unitários** cobrindo controllers (`@WebMvcTest`) 
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `SERVER_PORT` | `8000` | Porta da API |
-| `DB_URL` | `jdbc:mysql://localhost:3306/nexwallet` | URL do MySQL |
-| `DB_USERNAME` | `docker` | Usuário do MySQL |
-| `DB_PASSWORD` | `password` | Senha do MySQL |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/nexwallet` | URL do PostgreSQL |
+| `DB_USERNAME` | `docker` | Usuário do PostgreSQL |
+| `DB_PASSWORD` | `password` | Senha do PostgreSQL |
 | `DDL_AUTO` | `validate` | Hibernate DDL mode |
 | `JWT_SECRET` | — | Secret HMAC256 (mínimo 32 chars) |
 | `JWT_EXPIRATION_SECONDS` | `3600` | Validade do token JWT |
@@ -236,12 +264,16 @@ Cobertura atual: **~82 testes unitários** cobrindo controllers (`@WebMvcTest`) 
 | `DEFAULT_CLIENT_SECRET` | — | Secret do client padrão |
 | `ENCRYPTION_KEY` | — | Chave AES-256 para criptografia de cartões (32 chars) |
 | `RABBITMQ_HOST` | `localhost` | Host do RabbitMQ |
+| `RABBITMQ_RETRY_MAX_ATTEMPTS` | `3` | Tentativas por mensagem antes de ir para a DLQ |
+| `RABBITMQ_PREFETCH` | `20` | Mensagens buscadas por consumidor de cada vez |
 | `MAIL_HOST` | `localhost` | Host do servidor de e-mail |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Origins permitidas |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Origins permitidas (separadas por vírgula) |
 | `INVESTMENT_CRON` | `0 0 0 * * *` | Cron do rendimento diário |
 | `CARD_BILL_CLOSE_CRON` | `0 0 0 1 * *` | Cron de fechamento de fatura |
 | `SCHEDULING_CRON` | `0 0 8 * * *` | Cron de pagamentos agendados |
+| `BOLETO_EXPIRE_CRON` | `0 0 1 * * *` | Cron de expiração de boletos vencidos |
 | `APP_ENVIRONMENT` | `local` | Tag de ambiente nas métricas |
+| `NEXWALLET_RUNTIME_ROLE` | `api` | Processo: `api`, `transaction-worker` ou `transfer-worker` |
 
 ---
 

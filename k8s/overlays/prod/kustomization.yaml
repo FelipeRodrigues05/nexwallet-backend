@@ -1,0 +1,67 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Production: managed PostgreSQL 17 and RabbitMQ outside the cluster, secrets from an
+# external store, several replicas with autoscaling and disruption budgets.
+#
+# Before applying:
+#   1. Create the nexwallet-secrets Secret in the nexwallet namespace (External Secrets,
+#      Sealed Secrets, or kubectl create secret) with the keys listed in base/configmap.yaml.
+#   2. Replace the placeholders below (database, broker, CORS origin, image, host).
+namespace: nexwallet
+
+resources:
+  - ../../base
+  # The compliance-engine (sibling repository). Needs a compliance-engine-secrets Secret
+  # with DATABASE_URL (its own managed PostgreSQL), AMQP_URL and JWT_SECRET.
+  - ../../../../compliance-engine/deploy/k8s/base
+  - hpa.yaml
+  - pdb.yaml
+  - ingress.yaml
+
+configMapGenerator:
+  - name: nexwallet-config
+    behavior: merge
+    literals:
+      - DB_URL=jdbc:postgresql://CHANGE-ME-postgres-host:5432/nexwallet?sslmode=require
+      - RABBITMQ_HOST=CHANGE-ME-rabbitmq-host
+      - CORS_ALLOWED_ORIGINS=https://CHANGE-ME-app-domain
+      - APP_ENVIRONMENT=prod
+      - MAIL_HOST=CHANGE-ME-smtp-host
+      - MAIL_PORT=587
+
+replicas:
+  - name: api
+    count: 3
+  - name: transaction-worker
+    count: 2
+  - name: transfer-worker
+    count: 2
+
+patches:
+  - target:
+      kind: Deployment
+      name: api
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: {cpu: 500m, memory: 768Mi}
+          limits: {memory: 1Gi}
+      - op: add
+        path: /spec/template/spec/topologySpreadConstraints
+        value:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: ScheduleAnyway
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: api
+
+images:
+  - name: nexwallet-backend
+    newName: CHANGE-ME-registry/nexwallet-backend
+    newTag: CHANGE-ME-version
+  - name: compliance-engine
+    newName: CHANGE-ME-registry/compliance-engine
+    newTag: CHANGE-ME-version

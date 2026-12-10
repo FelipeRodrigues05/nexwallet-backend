@@ -7,8 +7,14 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:
-          - nexwallet-app:8000
+          - api:8000
     relabel_configs:
       - source_labels: [__address__]
         target_label: instance
         replacement: nexwallet-backend
+
+  - job_name: compliance-engine
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - compliance-engine:8090
