@@ -3,9 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NexWallet — Core Bancário Digital</title>
+  <title>NexWallet v2 — Core bancário digital com compliance em tempo real</title>
+  <meta name="description" content="Backend de banco digital em Java 21 e Spring Boot, com um serviço de compliance em Go que aprova, segura ou recusa cada transação a partir do histórico do cliente. PostgreSQL, RabbitMQ e Kubernetes." />
+  <meta name="theme-color" content="#080a0f" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="NexWallet v2 — core bancário digital com compliance em tempo real" />
+  <meta property="og:description" content="Java 21 + Spring Boot, compliance-engine em Go, PostgreSQL 17, RabbitMQ e Kubernetes. Toda movimentação de dinheiro recebe uma nota de risco de 0 a 100 antes de acontecer." />
+  <meta property="og:url" content="https://feliperodrigues05.github.io/nexwallet-backend/" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23080a0f'/%3E%3Cpath d='M9 23V9l14 14V9' stroke='%233fb950' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -18,21 +27,24 @@
       --border-subtle: #21262d;
       --green: #3fb950;
       --green-dim: #1a4426;
-      --green-glow: rgba(63, 185, 80, 0.15);
       --amber: #d29922;
       --amber-dim: #3d2b00;
       --blue: #58a6ff;
       --blue-dim: #0d2644;
       --purple: #bc8cff;
+      --purple-dim: #2a1b45;
       --red: #f85149;
+      --red-dim: #4a1512;
+      --cyan: #39c5cf;
       --text-primary: #e6edf3;
-      --text-secondary: #8b949e;
-      --text-tertiary: #484f58;
-      --mono: 'DM Mono', monospace;
-      --sans: 'Syne', sans-serif;
+      --text-secondary: #9da7b3;
+      --text-tertiary: #6e7681;
+      --mono: 'DM Mono', ui-monospace, monospace;
+      --sans: 'Syne', system-ui, sans-serif;
+      --nav-h: 60px;
     }
 
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; scroll-padding-top: calc(var(--nav-h) + 24px); }
 
     body {
       background: var(--black);
@@ -40,7 +52,19 @@
       font-family: var(--sans);
       overflow-x: hidden;
       line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
     }
+
+    a { color: inherit; }
+    code { font-family: var(--mono); font-size: 0.92em; color: var(--green); }
+    :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+
+    .skip {
+      position: absolute; left: 16px; top: -48px; z-index: 200;
+      background: var(--green); color: #000; padding: 8px 14px; border-radius: 4px;
+      font-family: var(--mono); font-size: 13px; text-decoration: none;
+    }
+    .skip:focus { top: 12px; }
 
     /* GRID BACKGROUND */
     body::before {
@@ -52,6 +76,7 @@
         linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
       background-size: 48px 48px;
       mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 70%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 70%);
       pointer-events: none;
       z-index: 0;
     }
@@ -60,13 +85,15 @@
     nav {
       position: fixed;
       top: 0; left: 0; right: 0;
+      height: var(--nav-h);
       z-index: 100;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 16px 48px;
-      background: rgba(8, 10, 15, 0.8);
+      padding: 0 48px;
+      background: rgba(8, 10, 15, 0.82);
       backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border-subtle);
     }
 
@@ -75,11 +102,12 @@
       font-size: 14px;
       color: var(--green);
       letter-spacing: 0.05em;
+      text-decoration: none;
     }
-
     .nav-logo span { color: var(--text-tertiary); }
 
-    nav a {
+    .nav-links { display: flex; gap: 28px; align-items: center; }
+    .nav-links a {
       font-family: var(--mono);
       font-size: 12px;
       color: var(--text-secondary);
@@ -87,10 +115,7 @@
       letter-spacing: 0.05em;
       transition: color 0.2s;
     }
-
-    nav a:hover { color: var(--text-primary); }
-
-    .nav-links { display: flex; gap: 32px; align-items: center; }
+    .nav-links a:hover { color: var(--text-primary); }
 
     .nav-cta {
       background: var(--green-dim);
@@ -98,22 +123,21 @@
       border: 1px solid var(--green);
       padding: 6px 16px;
       border-radius: 4px;
-      transition: background 0.2s !important;
+      transition: background 0.2s;
     }
-
-    .nav-cta:hover { background: rgba(63, 185, 80, 0.2) !important; }
+    .nav-cta:hover { background: rgba(63, 185, 80, 0.22); }
 
     /* HERO */
     .hero {
       position: relative;
       z-index: 1;
-      min-height: 100vh;
+      min-height: 92vh;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
-      padding: 120px 24px 80px;
+      padding: 140px 24px 72px;
     }
 
     .hero-badge {
@@ -129,9 +153,9 @@
       border-radius: 100px;
       letter-spacing: 0.08em;
       margin-bottom: 40px;
+      text-decoration: none;
       animation: fadeUp 0.6s ease both;
     }
-
     .hero-badge::before {
       content: '';
       width: 6px; height: 6px;
@@ -139,22 +163,16 @@
       border-radius: 50%;
       animation: pulse 2s infinite;
     }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.8); }
-    }
+    .hero-badge:hover { border-color: var(--green); }
 
     .hero h1 {
-      font-size: clamp(48px, 8vw, 96px);
+      font-size: clamp(36px, 10.5vw, 104px);
       font-weight: 800;
       line-height: 0.95;
       letter-spacing: -0.03em;
-      margin-bottom: 8px;
+      margin-bottom: 12px;
       animation: fadeUp 0.6s 0.1s ease both;
     }
-
-    .hero h1 .word-nex { color: var(--text-primary); }
     .hero h1 .word-wallet { color: var(--green); }
 
     .hero-sub-title {
@@ -168,72 +186,49 @@
     }
 
     .hero-desc {
-      max-width: 600px;
+      max-width: 660px;
       font-size: 17px;
       color: var(--text-secondary);
       line-height: 1.7;
-      margin-bottom: 48px;
+      margin-bottom: 44px;
       animation: fadeUp 0.6s 0.3s ease both;
     }
+    .hero-desc strong { color: var(--text-primary); font-weight: 600; }
 
     .hero-actions {
       display: flex;
-      gap: 16px;
+      gap: 14px;
       justify-content: center;
       flex-wrap: wrap;
       animation: fadeUp 0.6s 0.4s ease both;
     }
 
-    .btn-primary {
+    .btn-primary, .btn-secondary {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background: var(--green);
-      color: #000;
       font-family: var(--mono);
       font-size: 13px;
-      font-weight: 500;
-      padding: 12px 24px;
+      padding: 12px 22px;
       border-radius: 6px;
       text-decoration: none;
-      transition: opacity 0.2s, transform 0.2s;
       letter-spacing: 0.02em;
+      transition: opacity 0.2s, transform 0.2s, border-color 0.2s, color 0.2s;
     }
-
+    .btn-primary { background: var(--green); color: #000; font-weight: 500; }
     .btn-primary:hover { opacity: 0.85; transform: translateY(-1px); }
-
-    .btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: transparent;
-      color: var(--text-secondary);
-      font-family: var(--mono);
-      font-size: 13px;
-      padding: 12px 24px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      text-decoration: none;
-      transition: border-color 0.2s, color 0.2s, transform 0.2s;
-      letter-spacing: 0.02em;
-    }
-
-    .btn-secondary:hover {
-      border-color: var(--text-secondary);
-      color: var(--text-primary);
-      transform: translateY(-1px);
-    }
+    .btn-secondary { color: var(--text-secondary); border: 1px solid var(--border); }
+    .btn-secondary:hover { border-color: var(--text-secondary); color: var(--text-primary); transform: translateY(-1px); }
 
     /* TERMINAL */
     .terminal-wrap {
       position: relative;
       z-index: 1;
-      max-width: 720px;
-      margin: 0 auto 120px;
+      max-width: 760px;
+      margin: 0 auto 96px;
       padding: 0 24px;
       animation: fadeUp 0.6s 0.5s ease both;
     }
-
     .terminal {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -241,7 +236,6 @@
       overflow: hidden;
       box-shadow: 0 32px 80px rgba(0,0,0,0.6), 0 0 0 1px var(--border-subtle);
     }
-
     .terminal-bar {
       display: flex;
       align-items: center;
@@ -250,27 +244,25 @@
       background: var(--surface-2);
       border-bottom: 1px solid var(--border);
     }
-
     .dot { width: 12px; height: 12px; border-radius: 50%; }
     .dot-red { background: #ff5f57; }
     .dot-yellow { background: #febc2e; }
     .dot-green { background: #28c840; }
-
     .terminal-title {
       font-family: var(--mono);
       font-size: 12px;
       color: var(--text-tertiary);
-      margin-left: auto;
-      margin-right: auto;
+      margin: 0 auto;
+      padding-right: 52px;
     }
-
     .terminal-body {
       padding: 20px 24px;
       font-family: var(--mono);
       font-size: 13px;
       line-height: 2;
+      overflow-x: auto;
+      white-space: pre;
     }
-
     .t-comment { color: var(--text-tertiary); }
     .t-cmd { color: var(--text-primary); }
     .t-cmd::before { content: '$ '; color: var(--green); }
@@ -278,15 +270,18 @@
     .t-green { color: var(--green); }
     .t-amber { color: var(--amber); }
     .t-blue { color: var(--blue); }
+    .t-red { color: var(--red); }
     .t-empty { height: 8px; }
 
     /* STATS */
-    .stats {
+    .stats-wrap {
       position: relative;
       z-index: 1;
       max-width: 1100px;
       margin: 0 auto 120px;
       padding: 0 24px;
+    }
+    .stats {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 1px;
@@ -295,25 +290,16 @@
       border-radius: 10px;
       overflow: hidden;
     }
-
-    .stat {
-      background: var(--surface);
-      padding: 32px 24px;
-      text-align: center;
-    }
-
+    .stat { background: var(--surface); padding: 32px 20px; text-align: center; }
     .stat-num {
       font-family: var(--mono);
       font-size: 40px;
       font-weight: 500;
-      color: var(--text-primary);
       letter-spacing: -0.02em;
       line-height: 1;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
     }
-
     .stat-num span { color: var(--green); }
-
     .stat-label {
       font-family: var(--mono);
       font-size: 11px;
@@ -327,10 +313,9 @@
       position: relative;
       z-index: 1;
       max-width: 1100px;
-      margin: 0 auto 120px;
+      margin: 0 auto 128px;
       padding: 0 24px;
     }
-
     .section-label {
       font-family: var(--mono);
       font-size: 11px;
@@ -339,7 +324,6 @@
       text-transform: uppercase;
       margin-bottom: 16px;
     }
-
     .section-title {
       font-size: clamp(28px, 4vw, 42px);
       font-weight: 700;
@@ -347,17 +331,21 @@
       margin-bottom: 16px;
       line-height: 1.1;
     }
-
     .section-desc {
       font-size: 16px;
       color: var(--text-secondary);
-      max-width: 520px;
+      max-width: 620px;
       margin-bottom: 48px;
       line-height: 1.7;
     }
+    .sub-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 56px 0 18px;
+    }
 
-    /* MODULES GRID */
-    .modules-grid {
+    /* CARD GRID (what's new, modules) */
+    .card-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 1px;
@@ -366,16 +354,14 @@
       border-radius: 10px;
       overflow: hidden;
     }
-
-    .module-card {
+    .card {
       background: var(--surface);
       padding: 28px 24px;
       transition: background 0.2s;
       position: relative;
       overflow: hidden;
     }
-
-    .module-card::before {
+    .card::before {
       content: '';
       position: absolute;
       top: 0; left: 0; right: 0;
@@ -385,34 +371,14 @@
       transform-origin: left;
       transition: transform 0.3s;
     }
-
-    .module-card:hover { background: var(--surface-2); }
-    .module-card:hover::before { transform: scaleX(1); }
-
-    .module-icon {
-      font-size: 22px;
-      margin-bottom: 14px;
-    }
-
-    .module-name {
-      font-size: 15px;
-      font-weight: 600;
-      margin-bottom: 8px;
-      color: var(--text-primary);
-    }
-
-    .module-desc {
-      font-size: 13px;
-      color: var(--text-secondary);
-      line-height: 1.6;
-    }
-
-    .module-tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 14px;
-    }
+    .card:hover { background: var(--surface-2); }
+    .card:hover::before { transform: scaleX(1); }
+    .card-icon { font-size: 22px; margin-bottom: 14px; }
+    .card-name { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+    .card-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
+    .card-desc a { color: var(--blue); text-decoration: none; }
+    .card-desc a:hover { text-decoration: underline; }
+    .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 
     .tag {
       font-family: var(--mono);
@@ -421,118 +387,283 @@
       border-radius: 3px;
       letter-spacing: 0.04em;
     }
-
     .tag-green { background: var(--green-dim); color: var(--green); }
     .tag-amber { background: var(--amber-dim); color: var(--amber); }
     .tag-blue { background: var(--blue-dim); color: var(--blue); }
+    .tag-purple { background: var(--purple-dim); color: var(--purple); }
+    .tag-red { background: var(--red-dim); color: var(--red); }
+
+    /* COMPLIANCE: FLOW */
+    .flow {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      align-items: stretch;
+      gap: 0;
+      margin-bottom: 40px;
+    }
+    .flow-step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 22px 20px;
+    }
+    .flow-step .k {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      margin-bottom: 8px;
+    }
+    .flow-step .t { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .flow-step .d { font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 12px;
+      font-family: var(--mono);
+      color: var(--text-tertiary);
+      font-size: 18px;
+    }
+
+    /* COMPLIANCE: SCORE BANDS */
+    .bands {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .band-bar {
+      display: grid;
+      grid-template-columns: 50fr 30fr 20fr;
+      height: 14px;
+    }
+    .band-bar div:nth-child(1) { background: var(--red); }
+    .band-bar div:nth-child(2) { background: var(--amber); }
+    .band-bar div:nth-child(3) { background: var(--green); }
+    .band-scale {
+      display: grid;
+      grid-template-columns: 50fr 30fr 20fr;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-tertiary);
+      padding: 6px 0 0;
+    }
+    .band-scale span { padding-left: 8px; border-left: 1px solid var(--border); }
+    .band-rows {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border-top: 1px solid var(--border);
+      margin-top: 14px;
+    }
+    .band {
+      background: var(--surface);
+      padding: 22px 20px;
+    }
+    .band .score { font-family: var(--mono); font-size: 13px; margin-bottom: 4px; }
+    .band .decision { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+    .band .what { font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
+    .band .http {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      margin-top: 12px;
+      padding: 2px 8px;
+      border-radius: 3px;
+    }
+    .band.reject .score, .band.reject .decision { color: var(--red); }
+    .band.reject .http { background: var(--red-dim); color: var(--red); }
+    .band.review .score, .band.review .decision { color: var(--amber); }
+    .band.review .http { background: var(--amber-dim); color: var(--amber); }
+    .band.approve .score, .band.approve .decision { color: var(--green); }
+    .band.approve .http { background: var(--green-dim); color: var(--green); }
+    .band.down .score, .band.down .decision { color: var(--purple); }
+    .band.down .http { background: var(--purple-dim); color: var(--purple); }
+
+    /* COMPLIANCE: RULES + EXAMPLES */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 14px 18px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+    }
+    .panel-note {
+      padding: 14px 18px;
+      font-size: 12px;
+      color: var(--text-tertiary);
+      border-top: 1px solid var(--border-subtle);
+      line-height: 1.6;
+    }
+
+    .table-scroll { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12.5px;
+    }
+    th {
+      text-align: left;
+      padding: 12px 16px;
+      background: var(--surface-2);
+      color: var(--text-tertiary);
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: var(--surface-2); }
+    td:first-child { color: var(--text-primary); }
+    td.pts { color: var(--red); white-space: nowrap; text-align: right; }
+    td.pts.ok { color: var(--green); }
+
+    .example {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 14px;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .example:last-of-type { border-bottom: none; }
+    .example .amount { font-family: var(--mono); font-size: 15px; color: var(--text-primary); }
+    .example .result { font-family: var(--mono); font-size: 12px; text-align: right; }
+    .example .why { grid-column: 1 / -1; font-size: 12.5px; color: var(--text-secondary); line-height: 1.55; }
+    .result.reject { color: var(--red); }
+    .result.review { color: var(--amber); }
+    .result.approve { color: var(--green); }
+    .result.down { color: var(--purple); }
 
     /* STACK */
     .stack-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 16px;
+      gap: 14px;
     }
-
     .stack-item {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 20px 24px;
+      padding: 18px 22px;
       display: flex;
       align-items: center;
       gap: 16px;
       transition: border-color 0.2s;
     }
-
     .stack-item:hover { border-color: var(--text-tertiary); }
-
-    .stack-dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .stack-name {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text-primary);
-      margin-bottom: 2px;
-    }
-
-    .stack-role {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--text-tertiary);
-    }
+    .stack-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .stack-name { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+    .stack-role { font-family: var(--mono); font-size: 11px; color: var(--text-tertiary); }
 
     /* ARCH */
     .arch-box {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 32px;
+      padding: 28px 32px;
       font-family: var(--mono);
-      font-size: 13px;
-      line-height: 2;
-      color: var(--text-secondary);
+      font-size: 12.5px;
+      line-height: 1.85;
+      color: var(--text-tertiary);
       overflow-x: auto;
       white-space: pre;
     }
-
-    .arch-box .highlight { color: var(--green); }
+    .arch-box .hl { color: var(--green); }
     .arch-box .dim { color: var(--text-tertiary); }
-    .arch-box .accent { color: var(--blue); }
+    .arch-box .ac { color: var(--blue); }
+    .arch-box .am { color: var(--amber); }
+    .arch-box .pu { color: var(--purple); }
+    .arch-box .tx { color: var(--text-secondary); }
 
-    /* SERVICES TABLE */
-    .services-table {
-      width: 100%;
-      border-collapse: collapse;
+    .points {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 24px;
+    }
+    .point {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 20px;
+      background: var(--surface);
+    }
+    .point .t { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+    .point .d { font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
+
+    /* K8S */
+    .k8s-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .k8s-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px 22px;
+    }
+    .k8s-card .k {
       font-family: var(--mono);
-      font-size: 13px;
-    }
-
-    .services-table th {
-      text-align: left;
-      padding: 12px 16px;
-      background: var(--surface-2);
-      color: var(--text-tertiary);
       font-size: 11px;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      border-bottom: 1px solid var(--border);
+      color: var(--cyan);
+      letter-spacing: 0.08em;
+      margin-bottom: 10px;
     }
-
-    .services-table td {
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--border-subtle);
+    .k8s-card .t { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+    .k8s-card ul { list-style: none; }
+    .k8s-card li {
+      font-size: 13px;
       color: var(--text-secondary);
+      padding: 5px 0 5px 18px;
+      position: relative;
+      line-height: 1.5;
     }
-
-    .services-table tr:last-child td { border-bottom: none; }
-    .services-table tr:hover td { background: var(--surface-2); }
-
-    .services-table td:first-child { color: var(--text-primary); }
-    .services-table td a {
-      color: var(--blue);
-      text-decoration: none;
+    .k8s-card li::before {
+      content: '›';
+      position: absolute;
+      left: 2px;
+      color: var(--cyan);
+      font-family: var(--mono);
     }
 
     .pill {
       display: inline-block;
-      font-size: 10px;
-      padding: 2px 8px;
+      font-size: 11px;
+      padding: 1px 8px;
       border-radius: 3px;
       background: var(--surface-3);
       color: var(--text-secondary);
       border: 1px solid var(--border);
     }
-
-    .services-wrap {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-    }
+    td a { color: var(--blue); text-decoration: none; }
+    td a:hover { text-decoration: underline; }
 
     /* BENCHMARK */
     #benchmark { scroll-margin-top: 70px; }
@@ -605,27 +736,10 @@
       padding: 48px 24px;
       text-align: center;
     }
-
-    .footer-logo {
-      font-family: var(--mono);
-      font-size: 20px;
-      color: var(--green);
-      margin-bottom: 16px;
-    }
-
-    .footer-text {
-      font-family: var(--mono);
-      font-size: 12px;
-      color: var(--text-tertiary);
-      margin-bottom: 24px;
-    }
-
-    .footer-links {
-      display: flex;
-      gap: 24px;
-      justify-content: center;
-    }
-
+    .footer-logo { font-family: var(--mono); font-size: 20px; color: var(--green); margin-bottom: 16px; }
+    .footer-text { font-family: var(--mono); font-size: 12px; color: var(--text-tertiary); margin-bottom: 24px; }
+    .footer-text a { color: var(--green); text-decoration: none; }
+    .footer-links { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; }
     .footer-links a {
       font-family: var(--mono);
       font-size: 12px;
@@ -633,207 +747,409 @@
       text-decoration: none;
       transition: color 0.2s;
     }
-
     .footer-links a:hover { color: var(--text-primary); }
 
     @keyframes fadeUp {
       from { opacity: 0; transform: translateY(20px); }
       to { opacity: 1; transform: translateY(0); }
     }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
 
-    /* GLOW */
     .glow {
       position: absolute;
-      width: 600px; height: 600px;
-      background: radial-gradient(circle, rgba(63,185,80,0.06) 0%, transparent 70%);
+      width: 640px; height: 640px;
+      background: radial-gradient(circle, rgba(63,185,80,0.07) 0%, transparent 70%);
       top: 0; left: 50%;
       transform: translateX(-50%);
       pointer-events: none;
     }
 
+    @media (max-width: 960px) {
+      .card-grid, .k8s-grid, .points { grid-template-columns: repeat(2, 1fr); }
+      .band-rows { grid-template-columns: repeat(2, 1fr); }
+      .two-col { grid-template-columns: 1fr; }
+      .flow { grid-template-columns: 1fr; }
+      .flow-arrow { padding: 8px 0; transform: rotate(90deg); }
+    }
+
     @media (max-width: 768px) {
-      nav { padding: 16px 20px; }
+      nav { padding: 0 20px; }
       .nav-links { gap: 16px; }
       .nav-links a:not(.nav-cta):not([href="#benchmark"]) { display: none; }
       .stats { grid-template-columns: repeat(2, 1fr); }
-      .modules-grid { grid-template-columns: 1fr; }
-      .stack-grid { grid-template-columns: 1fr; }
-      .hero h1 { font-size: 48px; }
+      .card-grid, .k8s-grid, .points, .stack-grid, .band-rows { grid-template-columns: 1fr; }
+      .terminal-body { font-size: 12px; }
+      .arch-box { padding: 20px; font-size: 11.5px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
     }
   </style>
 </head>
 <body>
 
-  <nav>
-    <div class="nav-logo">nex<span>//</span>wallet</div>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+  <nav aria-label="Principal">
+    <a class="nav-logo" href="#">nex<span>//</span>wallet</a>
     <div class="nav-links">
-      <a href="#modules">Módulos</a>
-      <a href="#stack">Stack</a>
+      <a href="#novidades">v2</a>
+      <a href="#compliance">Compliance</a>
       <a href="#arquitetura">Arquitetura</a>
+<<<<<<< HEAD
       <a href="#benchmark">Benchmark</a>
       <a href="#deploy">Deploy</a>
       <a href="https://github.com/FelipeRodrigues05/nexwallet-backend" class="nav-cta" target="_blank">GitHub →</a>
+=======
+      <a href="#kubernetes">Kubernetes</a>
+      <a href="#modulos">Módulos</a>
+      <a href="#rodar">Rodar</a>
+      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend" class="nav-cta" target="_blank" rel="noopener">GitHub →</a>
+>>>>>>> 3179a7bc59a7b078cb557c1d01eab2bdb0f098ad
     </div>
   </nav>
 
-  <!-- HERO -->
-  <div class="hero">
+  <header class="hero">
     <div class="glow"></div>
-    <div class="hero-badge">v1.0.0 &mdash; Java 21 + Spring Boot 3.5</div>
-    <h1>
-      <span class="word-nex">Nex</span><span class="word-wallet">Wallet</span>
-    </h1>
-    <p class="hero-sub-title">Core bancário digital &mdash; backend completo</p>
+    <a class="hero-badge" href="https://github.com/FelipeRodrigues05/nexwallet-backend/releases/tag/v2.0.0" target="_blank" rel="noopener">v2.0.0 &mdash; Java 21 · Go · PostgreSQL 17 · Kubernetes</a>
+    <h1><span>Nex</span><span class="word-wallet">Wallet</span></h1>
+    <p class="hero-sub-title">Core bancário digital &mdash; com compliance em tempo real</p>
     <p class="hero-desc">
-      Sistema bancário digital de ponta a ponta. PIX, cartões, investimentos, compliance KYC/AML, OAuth2 próprio e muito mais — tudo em Java 21 com arquitetura modular por domínio.
+      Backend de banco digital de ponta a ponta: PIX, cartões, boletos, investimentos, crédito e Open Finance.
+      Na v2, <strong>toda movimentação de dinheiro passa por um serviço de compliance em Go</strong>, que dá uma nota de risco
+      de 0 a 100 a partir do histórico do cliente e aprova, segura para revisão ou recusa &mdash; antes do saldo mudar.
     </p>
     <div class="hero-actions">
-      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend" class="btn-primary" target="_blank">
-        ↗ Ver no GitHub
-      </a>
-      <a href="#deploy" class="btn-secondary">
-        ▶ Como rodar
-      </a>
+      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend" class="btn-primary" target="_blank" rel="noopener">↗ nexwallet-backend</a>
+      <a href="https://github.com/FelipeRodrigues05/compliance-engine" class="btn-secondary" target="_blank" rel="noopener">↗ compliance-engine</a>
+      <a href="#rodar" class="btn-secondary">▶ Como rodar</a>
     </div>
-  </div>
+  </header>
 
-  <!-- TERMINAL -->
+  <main id="conteudo">
+
   <div class="terminal-wrap">
-    <div class="terminal">
+    <div class="terminal" role="img" aria-label="Terminal: clonar os dois repositórios e subir tudo com docker compose">
       <div class="terminal-bar">
         <div class="dot dot-red"></div>
         <div class="dot dot-yellow"></div>
         <div class="dot dot-green"></div>
         <span class="terminal-title">bash &mdash; nexwallet</span>
       </div>
-      <div class="terminal-body">
-        <div class="t-comment"># clonar e subir em 30 segundos</div>
-        <div class="t-cmd">git clone https://github.com/FelipeRodrigues05/nexwallet-backend</div>
-        <div class="t-cmd">cd nexwallet-backend</div>
-        <div class="t-cmd">docker compose up</div>
-        <div class="t-empty"></div>
-        <div class="t-out"><span class="t-green">✔</span> API           <span class="t-blue">http://localhost:8000</span></div>
-        <div class="t-out"><span class="t-green">✔</span> Swagger UI    <span class="t-blue">http://localhost:8000/swagger-ui</span></div>
-        <div class="t-out"><span class="t-green">✔</span> Prometheus    <span class="t-blue">http://localhost:9090</span></div>
-        <div class="t-out"><span class="t-green">✔</span> Grafana       <span class="t-blue">http://localhost:3001</span>  <span class="t-amber">admin/admin</span></div>
-        <div class="t-out"><span class="t-green">✔</span> RabbitMQ      <span class="t-blue">http://localhost:15672</span> <span class="t-amber">guest/guest</span></div>
-        <div class="t-out"><span class="t-green">✔</span> Mailpit       <span class="t-blue">http://localhost:8025</span></div>
-      </div>
+      <div class="terminal-body"><div class="t-comment"># os dois repositórios lado a lado; o compose sobe os dois juntos</div><div class="t-cmd">git clone https://github.com/FelipeRodrigues05/nexwallet-backend backend</div><div class="t-cmd">git clone https://github.com/FelipeRodrigues05/compliance-engine</div><div class="t-cmd">cd backend &amp;&amp; docker compose up --build</div><div class="t-empty"></div><div class="t-out"><span class="t-green">✔</span> Gateway        <span class="t-blue">http://localhost:8000</span>   <span class="t-comment">API + /kyc + /compliance</span></div><div class="t-out"><span class="t-green">✔</span> Swagger UI     <span class="t-blue">http://localhost:8000/swagger-ui</span></div><div class="t-out"><span class="t-green">✔</span> Compliance     <span class="t-blue">http://localhost:8090</span>   <span class="t-comment">Go</span></div><div class="t-out"><span class="t-green">✔</span> Grafana        <span class="t-blue">http://localhost:3001</span>   <span class="t-amber">admin/admin</span></div><div class="t-out"><span class="t-green">✔</span> RabbitMQ       <span class="t-blue">http://localhost:15672</span>  <span class="t-amber">guest/guest</span></div><div class="t-empty"></div><div class="t-comment"># um PIX acima do perfil do cliente</div><div class="t-cmd">curl -X POST localhost:8000/pix/transfer ... -d '{"amount": 3000}'</div><div class="t-out"><span class="t-amber">409</span> Transaction held for compliance review (risk score 65, case f8db9a79…)</div></div>
     </div>
   </div>
 
-  <!-- STATS -->
-  <div class="stats" style="position:relative;z-index:1;max-width:1100px;margin:0 auto 120px;padding:0 24px;">
-    <div class="stat"><div class="stat-num">18<span>+</span></div><div class="stat-label">Módulos de Domínio</div></div>
-    <div class="stat"><div class="stat-num">82<span>+</span></div><div class="stat-label">Testes Unitários</div></div>
-    <div class="stat"><div class="stat-num">6<span>x</span></div><div class="stat-label">Serviços no Compose</div></div>
-    <div class="stat"><div class="stat-num">21</div><div class="stat-label">Java LTS Version</div></div>
+  <div class="stats-wrap">
+    <div class="stats">
+      <div class="stat"><div class="stat-num">2</div><div class="stat-label">Serviços · Java + Go</div></div>
+      <div class="stat"><div class="stat-num">16</div><div class="stat-label">Módulos de domínio</div></div>
+      <div class="stat"><div class="stat-num">145</div><div class="stat-label">Testes no banco</div></div>
+      <div class="stat"><div class="stat-num">0<span>–</span>100</div><div class="stat-label">Nota de risco por transação</div></div>
+    </div>
   </div>
 
+  <!-- WHAT'S NEW -->
+  <section id="novidades">
+    <div class="section-label">// novidades da v2.0.0</div>
+    <h2 class="section-title">De um monólito para<br>serviços que conversam por eventos</h2>
+    <p class="section-desc">A v2 separa o banco em papéis de execução, extrai o compliance para um serviço próprio e prepara tudo para rodar em Kubernetes.</p>
+
+    <div class="card-grid">
+      <div class="card" style="--accent: var(--red)">
+        <div class="card-icon">🛡️</div>
+        <div class="card-name">Compliance em tempo real</div>
+        <div class="card-desc">Novo <a href="https://github.com/FelipeRodrigues05/compliance-engine" target="_blank" rel="noopener">compliance-engine</a> em Go, com banco próprio. Toda movimentação recebe uma nota de risco antes de acontecer.</div>
+        <div class="card-tags"><span class="tag tag-red">Go 1.27</span><span class="tag tag-red">Fail closed</span></div>
+      </div>
+      <div class="card" style="--accent: var(--blue)">
+        <div class="card-icon">🐘</div>
+        <div class="card-name">PostgreSQL 17</div>
+        <div class="card-desc">Migração completa de MySQL para PostgreSQL, com migrações Flyway versionadas (V1 a V6).</div>
+        <div class="card-tags"><span class="tag tag-blue">PostgreSQL 17</span><span class="tag tag-blue">Flyway</span></div>
+      </div>
+      <div class="card" style="--accent: var(--purple)">
+        <div class="card-icon">🧩</div>
+        <div class="card-name">Papéis de execução</div>
+        <div class="card-desc">Uma imagem, três papéis: <code>api</code>, <code>transaction-worker</code> e <code>transfer-worker</code>, que escalam separadamente e conversam via RabbitMQ.</div>
+        <div class="card-tags"><span class="tag tag-purple">RabbitMQ</span><span class="tag tag-purple">ShedLock</span></div>
+      </div>
+      <div class="card" style="--accent: var(--green)">
+        <div class="card-icon">📬</div>
+        <div class="card-name">Outbox transacional</div>
+        <div class="card-desc">Eventos gravados na mesma transação da mudança e publicados com confirmação do broker. Consumidores idempotentes: nada se perde, nada é aplicado duas vezes.</div>
+        <div class="card-tags"><span class="tag tag-green">Outbox</span><span class="tag tag-green">Idempotência</span></div>
+      </div>
+      <div class="card" style="--accent: var(--cyan)">
+        <div class="card-icon">☸️</div>
+        <div class="card-name">Kubernetes</div>
+        <div class="card-desc">Manifests Kustomize para um cluster kind local e para produção, com o banco e o compliance-engine sempre implantados juntos.</div>
+        <div class="card-tags"><span class="tag tag-blue">Kustomize</span><span class="tag tag-blue">kind</span><span class="tag tag-blue">HPA</span></div>
+      </div>
+      <div class="card" style="--accent: var(--amber)">
+        <div class="card-icon">🔒</div>
+        <div class="card-name">Saldo consistente</div>
+        <div class="card-desc">Linhas de saldo travadas durante a movimentação, transferências atômicas entre contas e rendimento diário creditado uma única vez.</div>
+        <div class="card-tags"><span class="tag tag-amber">Row lock</span><span class="tag tag-amber">CI + Qodana</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPLIANCE -->
+  <section id="compliance">
+    <div class="section-label">// compliance-engine</div>
+    <h2 class="section-title">Nenhum real se move<br>sem uma nota de risco</h2>
+    <p class="section-desc">
+      O <code>AccountFundsService</code> é o único ponto do banco que altera saldo &mdash; e é ali que ele pergunta ao compliance.
+      Por isso PIX, boleto, cartão, transferências, empréstimos, investimentos e caixinhas passam todos pela mesma checagem.
+    </p>
+
+    <div class="flow">
+      <div class="flow-step">
+        <div class="k">1 · banco (Java)</div>
+        <div class="t">Pede uma decisão</div>
+        <div class="d">Antes de mexer no saldo, publica a movimentação em <code>compliance.screening</code> (request/reply no RabbitMQ) e espera até 2 s.</div>
+      </div>
+      <div class="flow-arrow" aria-hidden="true">→</div>
+      <div class="flow-step">
+        <div class="k">2 · compliance-engine (Go)</div>
+        <div class="t">Pontua pelo histórico</div>
+        <div class="d">Monta o histórico do cliente a partir dos eventos do próprio banco, aplica as regras e grava a decisão com os motivos.</div>
+      </div>
+      <div class="flow-arrow" aria-hidden="true">→</div>
+      <div class="flow-step">
+        <div class="k">3 · banco</div>
+        <div class="t">Executa ou recusa</div>
+        <div class="d">Move o dinheiro, recusa ou abre um caso para um analista. A decisão vira evento e entra no log de auditoria.</div>
+      </div>
+    </div>
+
+    <div class="bands">
+      <div style="padding: 22px 20px 0;">
+        <div class="band-bar" aria-hidden="true"><div></div><div></div><div></div></div>
+        <div class="band-scale" aria-hidden="true"><span>0</span><span>51</span><span>81 → 100</span></div>
+      </div>
+      <div class="band-rows">
+        <div class="band reject">
+          <div class="score">0 – 50</div>
+          <div class="decision">Recusada</div>
+          <div class="what">Risco alto. O pagamento é recusado na hora.</div>
+          <span class="http">HTTP 403</span>
+        </div>
+        <div class="band review">
+          <div class="score">51 – 80</div>
+          <div class="decision">Revisão manual</div>
+          <div class="what">Recusada por enquanto e um caso é aberto. Aprovado pelo analista, a nova tentativa do cliente passa &mdash; uma vez, em até 24 h.</div>
+          <span class="http">HTTP 409 + nº do caso</span>
+        </div>
+        <div class="band approve">
+          <div class="score">81 – 100</div>
+          <div class="decision">Aprovada</div>
+          <div class="what">O dinheiro se move normalmente.</div>
+          <span class="http">HTTP 200</span>
+        </div>
+        <div class="band down">
+          <div class="score">sem resposta</div>
+          <div class="decision">Falha fechada</div>
+          <div class="what">Se o compliance não responde em 2 s, o banco recusa. Nunca deixa passar sem checar.</div>
+          <span class="http">HTTP 503</span>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="sub-title">Regras de risco</h3>
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-head">Cada lado começa em 100 e perde pontos</div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Sinal</th><th>Lado</th><th style="text-align:right">Pontos</th></tr></thead>
+            <tbody>
+              <tr><td>Contas do mesmo cliente (caixinha, investimento)</td><td>ambos</td><td class="pts ok">nota 100</td></tr>
+              <tr><td>KYC não aprovado</td><td>pagador / recebedor ≥ R$1.000</td><td class="pts">−20</td></tr>
+              <tr><td>Conta aberta há &lt; 7 / &lt; 30 dias</td><td>pagador</td><td class="pts">−10 / −5</td></tr>
+              <tr><td>Primeira saída em 90 dias, ≥ R$1.000</td><td>pagador</td><td class="pts">−10</td></tr>
+              <tr><td>Valor &gt; 3× / &gt; 10× a média de 90 dias</td><td>pagador</td><td class="pts">−15 / −25</td></tr>
+              <tr><td>≥ R$10.000 (COAF) / ≥ R$50.000</td><td>ambos</td><td class="pts">−15 / −30</td></tr>
+              <tr><td>≥ 5 / ≥ 10 pagamentos na última hora</td><td>pagador</td><td class="pts">−15 / −30</td></tr>
+              <tr><td>Mais de R$20.000 enviados hoje</td><td>pagador</td><td class="pts">−15</td></tr>
+              <tr><td>Alerta AML pendente / já reportado ao COAF</td><td>ambos</td><td class="pts">−10 / −50</td></tr>
+              <tr><td>Leva ≥ 90% do saldo, ≥ R$1.000</td><td>pagador</td><td class="pts">−10</td></tr>
+              <tr><td>Entre 22h e 6h, ≥ R$1.000</td><td>pagador</td><td class="pts">−10</td></tr>
+              <tr><td>Conta nova recebendo ≥ R$5.000 (laranja)</td><td>recebedor</td><td class="pts">−15</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel-note">A movimentação fica com a menor nota entre pagador e recebedor. Faixas e fuso horário são configuráveis.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Execução real, de ponta a ponta</div>
+        <div class="example">
+          <div class="amount">PIX R$100</div><div class="result approve">aprovado · 90</div>
+          <div class="why">Valor de rotina; só a conta nova pesa.</div>
+        </div>
+        <div class="example">
+          <div class="amount">PIX R$12.000</div><div class="result reject">recusado · 50</div>
+          <div class="why">120× a média do cliente, limiar COAF e um recebedor com conta nova e sem KYC.</div>
+        </div>
+        <div class="example">
+          <div class="amount">PIX R$3.000</div><div class="result review">revisão · 65</div>
+          <div class="why">30× a média. O app do cliente não consegue aprovar o caso; o back-office aprova e a nova tentativa passa uma vez.</div>
+        </div>
+        <div class="example">
+          <div class="amount">PIX R$10</div><div class="result down">recusado · 503</div>
+          <div class="why">Com o compliance-engine parado, o banco recusa o pagamento.</div>
+        </div>
+        <div class="panel-note">Resultados de um teste contra a stack completa via gateway.</div>
+      </div>
+    </div>
+
+    <h3 class="sub-title">O que mais o compliance-engine faz</h3>
+    <div class="points">
+      <div class="point"><div class="t">KYC e score de crédito</div><div class="d">Validação real de CPF e CNPJ por dígitos verificadores e score de 300 a 1000, nas mesmas rotas <code>/kyc</code> de antes.</div></div>
+      <div class="point"><div class="t">AML</div><div class="d">Toda movimentação executada de R$10.000 ou mais gera um alerta para o analista liberar ou reportar ao COAF.</div></div>
+      <div class="point"><div class="t">Fila de analistas</div><div class="d">Revisões e alertas só podem ser decididos por clientes de back-office autorizados. O cliente nunca aprova o próprio pagamento.</div></div>
+    </div>
+  </section>
+
+  <!-- ARCHITECTURE -->
+  <section id="arquitetura">
+    <div class="section-label">// arquitetura</div>
+    <h2 class="section-title">Dois serviços,<br>um contrato de eventos</h2>
+    <p class="section-desc">Cada serviço tem o próprio banco de dados. O compliance-engine nunca lê o banco do NexWallet: ele aprende usuários, contas e cada mudança de saldo pelos eventos.</p>
+
+    <div class="arch-box" role="img" aria-label="Diagrama: o gateway envia /kyc e /compliance ao compliance-engine e o resto à api; api e workers falam com o compliance-engine pelo RabbitMQ; cada serviço tem seu PostgreSQL."> <span class="tx">clientes (app, Insomnia)</span>
+          │
+          ▼
+ <span class="hl">gateway nginx :8000</span> ─── /kyc, /compliance ───► <span class="am">compliance-engine (Go)</span> ── <span class="ac">PostgreSQL</span>
+          │ demais rotas                                ▲
+          ▼                                             │  pedidos de decisão e eventos
+ <span class="hl">api</span> ─────────────────┐                                 │
+ <span class="hl">transaction-worker</span> ──┼───► <span class="pu">RabbitMQ</span> ───────────────────┘
+ <span class="hl">transfer-worker</span> ─────┘     │
+          │                 ├─ <span class="tx">compliance.screening</span>   pedido → resposta (até 2 s)
+          ▼                 ├─ <span class="tx">nexwallet.events</span>       user.created, account.opened,
+ <span class="ac">PostgreSQL</span>                 │                         account.balance-changed, compliance.*
+                            └─ <span class="tx">dead-letter queues</span></div>
+
+    <div class="points">
+      <div class="point"><div class="t">Request/reply com timeout</div><div class="d">A decisão é síncrona para o cliente, mas trafega pelo RabbitMQ com <em>direct reply-to</em> e expiração igual ao timeout.</div></div>
+      <div class="point"><div class="t">Outbox nos dois lados</div><div class="d">Eventos saem depois do commit, com <em>publisher confirms</em> e roteamento obrigatório. Reentregas são ignoradas pelo <code>eventId</code>.</div></div>
+      <div class="point"><div class="t">Um envelope só</div><div class="d"><code>eventId</code>, <code>eventType</code>, <code>version</code>, <code>correlationId</code> e <code>causationId</code> em toda mensagem, Java e Go.</div></div>
+    </div>
+  </section>
+
+  <!-- KUBERNETES -->
+  <section id="kubernetes">
+    <div class="section-label">// kubernetes</div>
+    <h2 class="section-title">Banco e compliance<br>implantados juntos</h2>
+    <p class="section-desc">Manifests Kustomize no repositório do banco. Os overlays incluem a base do compliance-engine, porque o banco não move dinheiro sem ele.</p>
+
+    <div class="k8s-grid">
+      <div class="k8s-card">
+        <div class="k">k8s/base</div>
+        <div class="t">Os papéis do banco</div>
+        <ul>
+          <li>Deployments de <code>api</code>, <code>transaction-worker</code> e <code>transfer-worker</code></li>
+          <li>Probes de startup, liveness e readiness</li>
+          <li>Rolling update sem indisponibilidade e shutdown gracioso</li>
+          <li>ConfigMap e Secret compartilhados</li>
+        </ul>
+      </div>
+      <div class="k8s-card">
+        <div class="k">overlays/dev</div>
+        <div class="t">Cluster kind local</div>
+        <ul>
+          <li>PostgreSQL do banco e do compliance, RabbitMQ e Mailpit no cluster</li>
+          <li>Um script: <code>k8s/kind-up.sh</code> builda as duas imagens e implanta</li>
+          <li>API em <code>localhost:18080</code>, compliance em <code>localhost:18090</code></li>
+        </ul>
+      </div>
+      <div class="k8s-card">
+        <div class="k">overlays/prod</div>
+        <div class="t">Base para produção</div>
+        <ul>
+          <li>HorizontalPodAutoscalers (api de 3 a 10 réplicas)</li>
+          <li>PodDisruptionBudgets e pods espalhados entre nós</li>
+          <li>Ingress NGINX com TLS (cert-manager) que roteia <code>/kyc</code> e <code>/compliance</code> para o engine</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="points">
+      <div class="point"><div class="t">Pods endurecidos</div><div class="d">Usuário não-root, sistema de arquivos somente leitura, todas as capabilities removidas e seccomp <code>RuntimeDefault</code>.</div></div>
+      <div class="point"><div class="t">Imagem de 29 MB</div><div class="d">O compliance-engine é um binário Go estático numa imagem distroless, com healthcheck embutido.</div></div>
+      <div class="point"><div class="t">Duas réplicas do engine</div><div class="d">Como o banco falha fechado, o engine roda com 2 réplicas e um PodDisruptionBudget.</div></div>
+    </div>
+  </section>
+
   <!-- MODULES -->
-  <section id="modules">
+  <section id="modulos">
     <div class="section-label">// domínios</div>
     <h2 class="section-title">Cobertura completa<br>de um banco digital</h2>
-    <p class="section-desc">Cada módulo é independente e segue a mesma estrutura interna — controller, service, repository, domain.</p>
+    <p class="section-desc">Cada módulo segue a mesma estrutura interna &mdash; controller, service, repository, model &mdash; sem acoplamento entre domínios.</p>
 
-    <div class="modules-grid">
-
-      <div class="module-card" style="--accent: var(--green)">
-        <div class="module-icon">🔐</div>
-        <div class="module-name">Autenticação & Segurança</div>
-        <div class="module-desc">OAuth2 Client Credentials com implementação própria, JWT HMAC256, 2FA por OTP de 6 dígitos e dispositivos confiáveis com validade de 30 dias.</div>
-        <div class="module-tags">
-          <span class="tag tag-green">OAuth2</span>
-          <span class="tag tag-green">JWT</span>
-          <span class="tag tag-green">2FA OTP</span>
-        </div>
+    <div class="card-grid">
+      <div class="card" style="--accent: var(--green)">
+        <div class="card-icon">🔐</div>
+        <div class="card-name">Autenticação &amp; Segurança</div>
+        <div class="card-desc">OAuth2 Client Credentials próprio, JWT HMAC256, 2FA por OTP de 6 dígitos e dispositivos confiáveis por 30 dias.</div>
+        <div class="card-tags"><span class="tag tag-green">OAuth2</span><span class="tag tag-green">JWT</span><span class="tag tag-green">2FA OTP</span></div>
       </div>
-
-      <div class="module-card" style="--accent: var(--blue)">
-        <div class="module-icon">⚡</div>
-        <div class="module-name">PIX Completo</div>
-        <div class="module-desc">Registro de chaves (CPF, CNPJ, e-mail, telefone, aleatória), DICT simulado, QR Code EMV, PIX Saque, PIX Troco, agendamento e devolução.</div>
-        <div class="module-tags">
-          <span class="tag tag-blue">DICT simulado</span>
-          <span class="tag tag-blue">EMV QR</span>
-          <span class="tag tag-blue">Devolução</span>
-        </div>
+      <div class="card" style="--accent: var(--blue)">
+        <div class="card-icon">⚡</div>
+        <div class="card-name">PIX completo</div>
+        <div class="card-desc">Chaves (CPF, e-mail, telefone, aleatória), DICT simulado, QR Code EMV, PIX Saque, agendamento e devolução.</div>
+        <div class="card-tags"><span class="tag tag-blue">DICT simulado</span><span class="tag tag-blue">EMV QR</span><span class="tag tag-blue">Devolução</span></div>
       </div>
-
-      <div class="module-card" style="--accent: var(--amber)">
-        <div class="module-icon">💳</div>
-        <div class="module-name">Cartões</div>
-        <div class="module-desc">Débito e crédito com número e CVV criptografados em AES-256. Fatura mensal, parcelamento com Tabela Price, cashback, chargeback e cartão virtual.</div>
-        <div class="module-tags">
-          <span class="tag tag-amber">AES-256</span>
-          <span class="tag tag-amber">Tabela Price</span>
-          <span class="tag tag-amber">Cashback</span>
-        </div>
+      <div class="card" style="--accent: var(--amber)">
+        <div class="card-icon">💳</div>
+        <div class="card-name">Cartões</div>
+        <div class="card-desc">Débito e crédito com número e CVV criptografados em AES-256. Fatura, parcelamento com Tabela Price, cashback, chargeback e cartão virtual.</div>
+        <div class="card-tags"><span class="tag tag-amber">AES-256</span><span class="tag tag-amber">Tabela Price</span><span class="tag tag-amber">Cashback</span></div>
       </div>
-
-      <div class="module-card" style="--accent: var(--purple)">
-        <div class="module-icon">📈</div>
-        <div class="module-name">Investimentos</div>
-        <div class="module-desc">Catálogo com CDB 120% CDI, LCI, LCA e Tesouro. Aplicação, resgate e rendimento diário automático calculado sobre 252 dias úteis por ano.</div>
-        <div class="module-tags">
-          <span class="tag tag-green">CDI</span>
-          <span class="tag tag-green">Tesouro</span>
-          <span class="tag tag-green">Rendimento diário</span>
-        </div>
+      <div class="card" style="--accent: var(--purple)">
+        <div class="card-icon">📈</div>
+        <div class="card-name">Investimentos &amp; caixinhas</div>
+        <div class="card-desc">CDB, LCI, LCA e Tesouro. Aplicação, resgate e rendimento diário sobre 252 dias úteis, creditado uma única vez.</div>
+        <div class="card-tags"><span class="tag tag-purple">CDI</span><span class="tag tag-purple">Tesouro</span><span class="tag tag-purple">Rendimento diário</span></div>
       </div>
-
-      <div class="module-card" style="--accent: var(--red)">
-        <div class="module-icon">🏦</div>
-        <div class="module-name">Compliance KYC/AML</div>
-        <div class="module-desc">Validação de CPF e CNPJ com dígitos verificadores reais. Flagging automático de transações acima do limiar COAF (R$10.000). Score de crédito interno.</div>
-        <div class="module-tags">
-          <span class="tag tag-amber">BACEN simulado</span>
-          <span class="tag tag-amber">COAF</span>
-          <span class="tag tag-amber">KYC</span>
-        </div>
+      <div class="card" style="--accent: var(--green)">
+        <div class="card-icon">💰</div>
+        <div class="card-name">Crédito pessoal</div>
+        <div class="card-desc">Simulação com Tabela Price, juros pelo score de crédito (1,5% a 6,0%), aprovação e desembolso direto na conta.</div>
+        <div class="card-tags"><span class="tag tag-green">Tabela Price</span><span class="tag tag-green">Score</span></div>
       </div>
-
-      <div class="module-card" style="--accent: var(--blue)">
-        <div class="module-icon">📊</div>
-        <div class="module-name">Observabilidade</div>
-        <div class="module-desc">Spring Actuator + Micrometer + Prometheus com scraping configurado. Grafana com datasource provisionado automaticamente. Log de auditoria em banco.</div>
-        <div class="module-tags">
-          <span class="tag tag-blue">Prometheus</span>
-          <span class="tag tag-blue">Grafana</span>
-          <span class="tag tag-blue">Auditoria</span>
-        </div>
+      <div class="card" style="--accent: var(--amber)">
+        <div class="card-icon">📄</div>
+        <div class="card-name">Boletos &amp; agendamentos</div>
+        <div class="card-desc">Emissão com código de barras no padrão FEBRABAN simulado, pagamento, expiração automática e pagamentos agendados.</div>
+        <div class="card-tags"><span class="tag tag-amber">FEBRABAN</span><span class="tag tag-amber">ShedLock</span></div>
       </div>
-
-      <div class="module-card" style="--accent: var(--green)">
-        <div class="module-icon">💰</div>
-        <div class="module-name">Crédito Pessoal</div>
-        <div class="module-desc">Simulação com Tabela Price, taxa de juros baseada em score (1,5% a 6,0%), aprovação automática e disbursamento direto para a conta corrente.</div>
-        <div class="module-tags">
-          <span class="tag tag-green">Tabela Price</span>
-          <span class="tag tag-green">Score</span>
-        </div>
+      <div class="card" style="--accent: var(--blue)">
+        <div class="card-icon">🔁</div>
+        <div class="card-name">Transferências</div>
+        <div class="card-desc">TED assíncrona processada pelo <code>transfer-worker</code>, com confirmação por evento e categorização automática do extrato.</div>
+        <div class="card-tags"><span class="tag tag-blue">RabbitMQ</span><span class="tag tag-blue">Worker</span></div>
       </div>
-
-      <div class="module-card" style="--accent: var(--amber)">
-        <div class="module-icon">📄</div>
-        <div class="module-name">Boleto</div>
-        <div class="module-desc">Emissão com código de barras no padrão FEBRABAN simulado, pagamento com validação de vencimento e expiração automática via cron.</div>
-        <div class="module-tags">
-          <span class="tag tag-amber">FEBRABAN</span>
-          <span class="tag tag-amber">Cron</span>
-        </div>
+      <div class="card" style="--accent: var(--purple)">
+        <div class="card-icon">🔗</div>
+        <div class="card-name">Open Finance</div>
+        <div class="card-desc">Modelo de consentimento: criação, autorização e revogação, base para integração entre instituições.</div>
+        <div class="card-tags"><span class="tag tag-purple">Consentimento</span></div>
       </div>
-
-      <div class="module-card" style="--accent: var(--purple)">
-        <div class="module-icon">🔗</div>
-        <div class="module-name">Open Finance</div>
-        <div class="module-desc">Modelo de consentimento completo: criação, autorização e revogação. Base para integrações entre instituições financeiras seguindo o padrão do Bacen.</div>
-        <div class="module-tags">
-          <span class="tag tag-blue">Consentimento</span>
-          <span class="tag tag-blue">Open Finance</span>
-        </div>
+      <div class="card" style="--accent: var(--red)">
+        <div class="card-icon">📊</div>
+        <div class="card-name">Auditoria &amp; observabilidade</div>
+        <div class="card-desc">Log de auditoria das ações críticas e das decisões de compliance. Métricas Prometheus nos dois serviços, dashboards no Grafana.</div>
+        <div class="card-tags"><span class="tag tag-red">Auditoria</span><span class="tag tag-red">Prometheus</span><span class="tag tag-red">Grafana</span></div>
       </div>
-
     </div>
   </section>
 
@@ -841,95 +1157,49 @@
   <section id="stack">
     <div class="section-label">// tecnologias</div>
     <h2 class="section-title">Stack técnica</h2>
-    <p class="section-desc">Escolhas deliberadas — cada tecnologia resolve um problema específico.</p>
+    <p class="section-desc">Cada tecnologia resolve um problema específico.</p>
 
     <div class="stack-grid">
-      <div class="stack-item">
-        <div class="stack-dot" style="background:var(--green)"></div>
-        <div>
-          <div class="stack-name">Java 21 + Spring Boot 3.5</div>
-          <div class="stack-role">Runtime & Framework principal</div>
-        </div>
-      </div>
-      <div class="stack-item">
-        <div class="stack-dot" style="background:var(--amber)"></div>
-        <div>
-          <div class="stack-name">Spring Security + JWT HMAC256</div>
-          <div class="stack-role">Autenticação & autorização</div>
-        </div>
-      </div>
-      <div class="stack-item">
-        <div class="stack-dot" style="background:var(--blue)"></div>
-        <div>
-          <div class="stack-name">MySQL 8 + JPA + Flyway</div>
-          <div class="stack-role">Persistência & migrações versionadas</div>
-        </div>
-      </div>
-      <div class="stack-item">
-        <div class="stack-dot" style="background:var(--purple)"></div>
-        <div>
-          <div class="stack-name">RabbitMQ</div>
-          <div class="stack-role">Mensageria assíncrona (PIX, transferências)</div>
-        </div>
-      </div>
-      <div class="stack-item">
-        <div class="stack-dot" style="background:var(--green)"></div>
-        <div>
-          <div class="stack-name">Prometheus + Grafana</div>
-          <div class="stack-role">Métricas & dashboards de observabilidade</div>
-        </div>
-      </div>
-      <div class="stack-item">
-        <div class="stack-dot" style="background:var(--amber)"></div>
-        <div>
-          <div class="stack-name">Springdoc OpenAPI</div>
-          <div class="stack-role">Documentação automática via Swagger UI</div>
-        </div>
-      </div>
-      <div class="stack-item">
-        <div class="stack-dot" style="background:var(--blue)"></div>
-        <div>
-          <div class="stack-name">Docker Compose</div>
-          <div class="stack-role">Orquestração local de todos os serviços</div>
-        </div>
-      </div>
-      <div class="stack-item">
-        <div class="stack-dot" style="background:var(--red)"></div>
-        <div>
-          <div class="stack-name">AES-256 + BCrypt</div>
-          <div class="stack-role">Criptografia de dados sensíveis (cartões)</div>
-        </div>
-      </div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--green)"></div><div><div class="stack-name">Java 21 + Spring Boot 3.5</div><div class="stack-role">Core bancário: api e workers</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--cyan)"></div><div><div class="stack-name">Go 1.27 · net/http · pgx · slog</div><div class="stack-role">compliance-engine, sem framework web</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--blue)"></div><div><div class="stack-name">PostgreSQL 17 + Flyway / goose</div><div class="stack-role">Um banco por serviço, migrações versionadas</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--purple)"></div><div><div class="stack-name">RabbitMQ</div><div class="stack-role">Eventos, request/reply, outbox, dead-letter</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--cyan)"></div><div><div class="stack-name">Kubernetes + Kustomize</div><div class="stack-role">Overlays dev (kind) e prod</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--blue)"></div><div><div class="stack-name">Docker Compose + nginx</div><div class="stack-role">Stack local completa com um gateway</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--amber)"></div><div><div class="stack-name">Spring Security + JWT HMAC256</div><div class="stack-role">Tokens compartilhados entre os serviços</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--red)"></div><div><div class="stack-name">AES-256 + BCrypt</div><div class="stack-role">Dados de cartão e senhas</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--green)"></div><div><div class="stack-name">Prometheus + Grafana</div><div class="stack-role">Métricas dos dois serviços</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--amber)"></div><div><div class="stack-name">GitHub Actions + Qodana + golangci-lint</div><div class="stack-role">Testes, imagens Docker e qualidade de código</div></div></div>
     </div>
   </section>
 
-  <!-- ARQUITETURA -->
-  <section id="arquitetura">
-    <div class="section-label">// estrutura</div>
-    <h2 class="section-title">Arquitetura modular<br>por domínio</h2>
-    <p class="section-desc">Cada módulo é autônomo com sua própria estrutura interna. Sem acoplamento entre domínios via herança ou herança de repositório.</p>
+  <!-- RUN -->
+  <section id="rodar">
+    <div class="section-label">// rodar localmente</div>
+    <h2 class="section-title">Tudo com<br>um comando</h2>
+    <p class="section-desc">Com <code>compliance-engine</code> clonado ao lado do <code>nexwallet-backend</code>, <code>docker compose up --build</code> sobe os dois serviços e toda a infraestrutura.</p>
 
-    <div class="arch-box">
-<span class="highlight">dev.labs.nexwallet</span>
-<span class="dim">├──</span> <span class="accent">account/</span>       <span class="dim">contas, abertura, movimentação, extrato</span>
-<span class="dim">├──</span> <span class="accent">auth/</span>          <span class="dim">OAuth2, JWT, clients, token lifecycle</span>
-<span class="dim">├──</span> <span class="accent">audit/</span>         <span class="dim">log imutável de ações críticas em banco</span>
-<span class="dim">├──</span> <span class="accent">boleto/</span>        <span class="dim">emissão FEBRABAN, pagamento, expiração</span>
-<span class="dim">├──</span> <span class="accent">card/</span>          <span class="dim">cartões, fatura, parcelamento, cashback, chargeback</span>
-<span class="dim">├──</span> <span class="accent">compliance/</span>    <span class="dim">KYC, AML, score de crédito interno</span>
-<span class="dim">├──</span> <span class="accent">investment/</span>    <span class="dim">aplicação, resgate, catálogo, rendimento diário</span>
-<span class="dim">├──</span> <span class="accent">limit/</span>         <span class="dim">limites operacionais por usuário</span>
-<span class="dim">├──</span> <span class="accent">loan/</span>          <span class="dim">simulação Tabela Price, aprovação, parcelas</span>
-<span class="dim">├──</span> <span class="accent">pix/</span>           <span class="dim">chaves, DICT, QR Code EMV, saque, devolução</span>
-<span class="dim">├──</span> <span class="accent">openfinance/</span>   <span class="dim">modelo de consentimento Open Finance</span>
-<span class="dim">├──</span> <span class="accent">scheduling/</span>    <span class="dim">pagamentos agendados (PIX, TED, boleto)</span>
-<span class="dim">├──</span> <span class="accent">transaction/</span>   <span class="dim">criação, categorização automática, filtros</span>
-<span class="dim">├──</span> <span class="accent">transfer/</span>      <span class="dim">TED assíncrona via RabbitMQ</span>
-<span class="dim">├──</span> <span class="accent">twofa/</span>         <span class="dim">OTP 6 dígitos, dispositivos confiáveis</span>
-<span class="dim">└──</span> <span class="accent">shared/</span>        <span class="dim">utilitários, exceptions, response wrappers</span>
+    <div class="panel">
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Serviço</th><th>Endereço</th><th>Credenciais</th></tr></thead>
+          <tbody>
+            <tr><td>Gateway (API + compliance)</td><td><span class="pill">localhost:8000</span></td><td>Bearer token</td></tr>
+            <tr><td>Swagger UI</td><td><span class="pill">localhost:8000/swagger-ui</span></td><td>Bearer token</td></tr>
+            <tr><td>API direto</td><td><span class="pill">localhost:8001</span></td><td>Bearer token</td></tr>
+            <tr><td>compliance-engine direto</td><td><span class="pill">localhost:8090</span></td><td>Bearer token</td></tr>
+            <tr><td>Grafana</td><td><span class="pill">localhost:3001</span></td><td>admin / admin</td></tr>
+            <tr><td>Prometheus</td><td><span class="pill">localhost:9090</span></td><td>&mdash;</td></tr>
+            <tr><td>RabbitMQ</td><td><span class="pill">localhost:15672</span></td><td>guest / guest</td></tr>
+            <tr><td>Mailpit</td><td><span class="pill">localhost:8025</span></td><td>&mdash;</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-note">Em Kubernetes: <code>k8s/kind-up.sh</code> cria um cluster kind e implanta tudo (API em <code>localhost:18080</code>). Detalhes no <a href="https://github.com/FelipeRodrigues05/nexwallet-backend/blob/development/k8s/README.md" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none">README do k8s</a>.</div>
     </div>
   </section>
 
+<<<<<<< HEAD
   <!-- BENCHMARK -->
   <section id="benchmark" aria-labelledby="benchmark-title">
     <h2 class="section-title" id="benchmark-title">Benchmark de desempenho</h2>
@@ -1142,67 +1412,18 @@
     <div class="section-label">// deploy</div>
     <h2 class="section-title">Serviços disponíveis<br>com um comando</h2>
     <p class="section-desc"><code style="font-family:var(--mono);font-size:14px;color:var(--green)">docker compose up</code> sobe toda a infraestrutura.</p>
+=======
+  </main>
+>>>>>>> 3179a7bc59a7b078cb557c1d01eab2bdb0f098ad
 
-    <div class="services-wrap">
-      <table class="services-table">
-        <thead>
-          <tr>
-            <th>Serviço</th>
-            <th>URL</th>
-            <th>Credenciais</th>
-            <th>Porta</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>API REST</td>
-            <td><a href="#">localhost:8000</a></td>
-            <td>—</td>
-            <td><span class="pill">8000</span></td>
-          </tr>
-          <tr>
-            <td>Swagger UI</td>
-            <td><a href="#">localhost:8000/swagger-ui</a></td>
-            <td>Bearer token</td>
-            <td><span class="pill">8000</span></td>
-          </tr>
-          <tr>
-            <td>Prometheus</td>
-            <td><a href="#">localhost:9090</a></td>
-            <td>—</td>
-            <td><span class="pill">9090</span></td>
-          </tr>
-          <tr>
-            <td>Grafana</td>
-            <td><a href="#">localhost:3001</a></td>
-            <td>admin / admin</td>
-            <td><span class="pill">3001</span></td>
-          </tr>
-          <tr>
-            <td>RabbitMQ</td>
-            <td><a href="#">localhost:15672</a></td>
-            <td>guest / guest</td>
-            <td><span class="pill">15672</span></td>
-          </tr>
-          <tr>
-            <td>Mailpit</td>
-            <td><a href="#">localhost:8025</a></td>
-            <td>—</td>
-            <td><span class="pill">8025</span></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- FOOTER -->
   <footer>
     <div class="footer-logo">nex//wallet</div>
-    <p class="footer-text">Feito por <a href="https://github.com/FelipeRodrigues05" style="color:var(--green);text-decoration:none;">@FelipeRodrigues05</a> &mdash; MIT License</p>
+    <p class="footer-text">Feito por <a href="https://github.com/FelipeRodrigues05" target="_blank" rel="noopener">@FelipeRodrigues05</a> &mdash; projeto de estudo que modela um banco digital</p>
     <div class="footer-links">
-      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend" target="_blank">GitHub</a>
-      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend/blob/development/README.md" target="_blank">README</a>
-      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend/releases" target="_blank">Releases</a>
+      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend" target="_blank" rel="noopener">nexwallet-backend</a>
+      <a href="https://github.com/FelipeRodrigues05/compliance-engine" target="_blank" rel="noopener">compliance-engine</a>
+      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend/blob/development/README.md" target="_blank" rel="noopener">README</a>
+      <a href="https://github.com/FelipeRodrigues05/nexwallet-backend/releases/tag/v2.0.0" target="_blank" rel="noopener">Release v2.0.0</a>
     </div>
   </footer>
 
