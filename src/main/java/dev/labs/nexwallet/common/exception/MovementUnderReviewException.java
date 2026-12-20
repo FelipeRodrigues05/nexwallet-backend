@@ -4,8 +4,8 @@ import dev.labs.nexwallet.account.screening.ComplianceScreeningClient.ScreeningD
 
 /**
  * Risk score in the manual-review band: the movement is refused for now and a case is
- * open for a compliance analyst. Once the analyst approves it, retrying the same movement
- * succeeds.
+ * open for a compliance analyst. Endpoints that go through the payment executor keep the
+ * request and run it once the case is approved; elsewhere, retrying it after approval succeeds.
  */
 public class MovementUnderReviewException extends ComplianceBlockedException {
     public MovementUnderReviewException(ScreeningDecision decision) {

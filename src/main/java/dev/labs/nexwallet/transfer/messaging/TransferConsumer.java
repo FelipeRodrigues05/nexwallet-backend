@@ -1,9 +1,11 @@
 package dev.labs.nexwallet.transfer.messaging;
 
+import dev.labs.nexwallet.account.screening.PreApprovalContext;
 import dev.labs.nexwallet.account.service.AccountFundsService;
 import dev.labs.nexwallet.common.config.messaging.RabbitMQConfig;
 import dev.labs.nexwallet.common.exception.ComplianceBlockedException;
 import dev.labs.nexwallet.common.exception.InsufficientFundsException;
+import dev.labs.nexwallet.common.exception.MovementUnderReviewException;
 import dev.labs.nexwallet.common.exception.TransferNotFoundException;
 import dev.labs.nexwallet.common.messaging.EventEnvelope;
 import dev.labs.nexwallet.common.messaging.EventTypes;
@@ -30,8 +32,11 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>The two legs are then recorded as COMPLETED transactions for the statement; they are not
  * queued to the transaction-worker, which would move the money a second time.
  *
- * <p>A compliance refusal or a balance that no longer covers the amount is a business outcome:
- * the transfer ends FAILED and the message is acknowledged. Anything else is rethrown and retried.
+ * <p>A compliance rejection or a balance that no longer covers the amount is a business outcome:
+ * the transfer ends FAILED and the message is acknowledged. A REVIEW decision parks it as
+ * HELD_FOR_REVIEW with the case id; {@code ComplianceReleaseService} queues it again once the
+ * analyst approves, and this run then presents the case as pre-approval. Anything else is
+ * rethrown and retried.
  */
 @Component
 @ConditionalOnProperty(name = "nexwallet.runtime.role", havingValue = "transfer-worker")
@@ -69,7 +74,19 @@ public class TransferConsumer {
         Long fromId = transfer.getFromAccount().getId();
         Long toId = transfer.getToAccount().getId();
         try {
-            accountFundsService.transferFunds(fromId, toId, transfer.getAmount());
+            // After an approved review, screeningId names the case whose approval to consume.
+            PreApprovalContext.with(transfer.getScreeningId(), () -> {
+                accountFundsService.transferFunds(fromId, toId, transfer.getAmount());
+                return null;
+            });
+        } catch (MovementUnderReviewException held) {
+            transfer.setStatus(TransferStatusEnum.HELD_FOR_REVIEW);
+            transfer.setScreeningId(held.getDecision().screeningId());
+            transferRepository.save(transfer);
+            metrics.transferProcessed("held");
+            log.info("Transfer held for compliance review: id={} screeningId={} score={}", transferId,
+                    held.getDecision().screeningId(), held.getDecision().score());
+            return;
         } catch (ComplianceBlockedException blocked) {
             fail(transfer);
             metrics.transferProcessed("blocked");

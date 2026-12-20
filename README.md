@@ -94,8 +94,17 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
   `AccountFundsService` (único ponto que altera saldo) pede uma decisão ao
   compliance-engine via RabbitMQ (request/reply). O engine dá uma nota de risco de 0 a 100
   a partir do histórico do cliente: 0–50 recusa (HTTP 403), 51–80 segura para revisão
-  manual (HTTP 409; aprovada pelo analista, a nova tentativa passa), 81–100 aprova.
-  Sem resposta em 2 s, recusa (HTTP 503): o banco falha fechado.
+  manual, 81–100 aprova. Sem resposta em 2 s, recusa (HTTP 503): o banco falha fechado.
+- **Pagamento retido não precisa ser refeito.** PIX (`/pix/transfer`), pagamento de QR code
+  (`/pix/qrcode/{id}/pay`) e de boleto (`/boleto/pay`) aceitam o header `Idempotency-Key`.
+  Em revisão manual o banco guarda o pedido e responde **202** com a URL de status
+  (`GET /payments/requests/{key}`); quando o analista aprova, o próprio banco executa o
+  pagamento, apresentando o caso ao engine como `preApprovalId`. Reenviar com a mesma chave
+  devolve o mesmo resultado sem mover dinheiro de novo; a mesma chave com outro conteúdo dá 422.
+  Sem o header, o banco gera uma chave e a devolve na resposta.
+- Transferências pela fila (`/transfer`) retidas ficam `HELD_FOR_REVIEW` e voltam para a
+  fila quando aprovadas. Os demais fluxos (cartão, saques, agendamentos) seguem respondendo
+  409 em revisão.
 - KYC com validação matemática de CPF e CNPJ, AML (limiar COAF de R$10.000) e score de
   crédito agora são servidos pelo engine, nas mesmas rotas `/kyc/...`.
 - As decisões do compliance chegam ao banco como eventos e são gravadas no log de auditoria.
@@ -162,6 +171,8 @@ As migrações são gerenciadas pelo **Flyway**:
 | V2 | `V2__new_features.sql` | Novos módulos: KYC, AML, auditoria, OTP, dispositivos confiáveis, limites, cartão virtual, parcelamento, cashback, chargeback, PIX limits/QR/devolution/saque/agendado, boletos, empréstimos, produtos de investimento, Open Finance, pagamentos agendados |
 
 | V6 | `V6__compliance_engine_backfill.sql` | Publica `user.created`/`account.opened` de todos os usuários e contas existentes para o compliance-engine |
+| V7 | `V7__backlog_metric_indexes.sql` | Índices parciais para as métricas de transações e transferências `PENDING` |
+| V8 | `V8__idempotent_requests_and_held_transfers.sql` | Tabela `idempotent_requests` (Idempotency-Key e pagamentos retidos) e `transfers.screening_id` |
 
 Em um banco já existente, `baseline-on-migrate=true` garante que o Flyway execute apenas as migrações novas.
 

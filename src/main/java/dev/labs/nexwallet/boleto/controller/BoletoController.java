@@ -5,7 +5,8 @@ import dev.labs.nexwallet.boleto.dto.EmitBoletoDTO;
 import dev.labs.nexwallet.boleto.dto.PayBoletoDTO;
 import dev.labs.nexwallet.boleto.service.EmitBoletoService;
 import dev.labs.nexwallet.boleto.service.FindBoletoService;
-import dev.labs.nexwallet.boleto.service.PayBoletoService;
+import dev.labs.nexwallet.payment.idempotency.PaymentRequestExecutor;
+import dev.labs.nexwallet.payment.operation.BoletoPaymentOperation;
 import dev.labs.nexwallet.common.utils.PageRequests;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +22,7 @@ import java.util.List;
 public class BoletoController {
 
     private final EmitBoletoService emitBoletoService;
-    private final PayBoletoService payBoletoService;
+    private final PaymentRequestExecutor paymentRequestExecutor;
     private final FindBoletoService findBoletoService;
 
     @PostMapping("/emit")
@@ -30,8 +31,10 @@ public class BoletoController {
     }
 
     @PostMapping("/pay")
-    public ResponseEntity<BoletoResponseDTO> pay(@Valid @RequestBody PayBoletoDTO body) {
-        return ResponseEntity.ok(new BoletoResponseDTO(payBoletoService.pay(body)));
+    public ResponseEntity<Object> pay(
+            @RequestHeader(value = PaymentRequestExecutor.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody PayBoletoDTO body) {
+        return paymentRequestExecutor.execute(BoletoPaymentOperation.NAME, idempotencyKey, body);
     }
 
     @GetMapping("/{code}")

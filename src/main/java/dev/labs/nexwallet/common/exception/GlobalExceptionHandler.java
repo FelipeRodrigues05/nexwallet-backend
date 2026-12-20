@@ -170,6 +170,16 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.CONFLICT, request, ex.getMessage());
     }
 
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ErrorResponseDTO> handleIdempotencyKeyReused(IdempotencyKeyReusedException ex, WebRequest request) {
+        return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, request, ex.getMessage());
+    }
+
+    @ExceptionHandler(IdempotentRequestInProgressException.class)
+    public ResponseEntity<ErrorResponseDTO> handleIdempotentRequestInProgress(IdempotentRequestInProgressException ex, WebRequest request) {
+        return buildResponse(HttpStatus.CONFLICT, request, ex.getMessage());
+    }
+
     @ExceptionHandler(ComplianceUnavailableException.class)
     public ResponseEntity<ErrorResponseDTO> handleComplianceUnavailable(ComplianceUnavailableException ex, WebRequest request) {
         return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, request, ex.getMessage());

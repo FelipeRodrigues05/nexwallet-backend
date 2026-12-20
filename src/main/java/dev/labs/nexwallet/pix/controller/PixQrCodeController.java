@@ -5,7 +5,8 @@ import dev.labs.nexwallet.pix.dto.DictQueryResponseDTO;
 import dev.labs.nexwallet.pix.dto.PixQrCodeResponseDTO;
 import dev.labs.nexwallet.pix.service.DictService;
 import dev.labs.nexwallet.pix.service.GeneratePixQrCodeService;
-import dev.labs.nexwallet.pix.service.PayPixQrCodeService;
+import dev.labs.nexwallet.payment.idempotency.PaymentRequestExecutor;
+import dev.labs.nexwallet.payment.operation.PixQrCodePaymentOperation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -13,7 +14,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/pix")
@@ -21,7 +21,7 @@ import java.util.Map;
 public class PixQrCodeController {
 
     private final GeneratePixQrCodeService generatePixQrCodeService;
-    private final PayPixQrCodeService payPixQrCodeService;
+    private final PaymentRequestExecutor paymentRequestExecutor;
     private final DictService dictService;
 
     @PostMapping("/qrcode")
@@ -37,12 +37,13 @@ public class PixQrCodeController {
     }
 
     @PostMapping("/qrcode/{id}/pay")
-    public ResponseEntity<Map<String, Object>> pay(
+    public ResponseEntity<Object> pay(
+            @RequestHeader(value = PaymentRequestExecutor.HEADER, required = false) String idempotencyKey,
             @PathVariable String id,
             @RequestParam Long payerAccountId,
             @RequestParam(required = false) BigDecimal amount) {
-        BigDecimal paid = payPixQrCodeService.pay(payerAccountId, id, amount);
-        return ResponseEntity.ok(Map.of("paid", paid));
+        return paymentRequestExecutor.execute(PixQrCodePaymentOperation.NAME, idempotencyKey,
+                new PixQrCodePaymentOperation.Request(id, payerAccountId, amount));
     }
 
     @GetMapping("/dict/{key}")
