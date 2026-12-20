@@ -1,0 +1,155 @@
+name: Kubernetes
+
+# The manifests are not exercised by docker compose or the Maven build, so they can break
+# without anyone noticing. This workflow checks them on every change:
+#   - render: both overlays build with kustomize and every object passes the Kubernetes
+#     schema (kubeconform, strict: unknown fields fail too);
+#   - kind: deploys the dev overlay on a throwaway kind cluster and waits for every
+#     deployment, then checks the api's and the engine's health. Slower, so it runs every
+#     night and on demand (Actions → Kubernetes → Run workflow), not on each push.
+#
+# The overlays include the compliance-engine's manifests from its own repository, which
+# sits next to nex-wallet (../../nex-compliance from this repository). Both are checked
+# out in that same layout, so the paths are the ones used locally. If the engine's
+# repository is private, give the engine checkouts a token with read access to it.
+
+on:
+  push:
+    branches:
+      - development
+      - main
+  pull_request:
+    branches:
+      - development
+      - main
+  schedule:
+    # Every night: the engine's repository can change the included manifests too.
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BACKEND: nex-wallet/backend
+  KUBECONFORM_VERSION: v0.7.0
+  KIND_VERSION: v0.33.0
+
+jobs:
+  render:
+    name: Render and validate manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ${{ env.BACKEND }}
+
+      - name: Check out the compliance-engine
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: ${{ github.repository_owner }}/compliance-engine
+          path: nex-compliance
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: stable
+          cache: false
+
+      # go install checks the module against the Go checksum database.
+      - name: Install kubeconform
+        run: go install "github.com/yannh/kubeconform/cmd/kubeconform@${KUBECONFORM_VERSION}"
+
+      - name: Render overlays
+        working-directory: ${{ env.BACKEND }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/k8s"
+          for overlay in dev prod; do
+            kubectl kustomize "k8s/overlays/$overlay" > "$RUNNER_TEMP/k8s/$overlay.yaml"
+            echo "$overlay: $(grep -c '^kind:' "$RUNNER_TEMP/k8s/$overlay.yaml") objects"
+          done
+
+      - name: Validate against the Kubernetes schema
+        run: kubeconform -strict -summary -output pretty "$RUNNER_TEMP"/k8s/*.yaml
+
+      - name: Check that every deployment has probes and resource limits
+        run: |
+          python3 - "$RUNNER_TEMP"/k8s/*.yaml <<'PY'
+          import sys, yaml
+          problems = []
+          for path in sys.argv[1:]:
+              for doc in yaml.safe_load_all(open(path)):
+                  if not doc or doc.get("kind") not in ("Deployment", "StatefulSet"):
+                      continue
+                  name = f'{path.rsplit("/", 1)[-1]}: {doc["kind"]}/{doc["metadata"]["name"]}'
+                  for c in doc["spec"]["template"]["spec"]["containers"]:
+                      if "readinessProbe" not in c:
+                          problems.append(f"{name} container {c['name']} has no readinessProbe")
+                      if "memory" not in c.get("resources", {}).get("limits", {}):
+                          problems.append(f"{name} container {c['name']} has no memory limit")
+          print("\n".join(problems) or "every container has a readiness probe and a memory limit")
+          sys.exit(1 if problems else 0)
+          PY
+
+  kind:
+    name: Deploy on kind
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ${{ env.BACKEND }}
+
+      - name: Check out the compliance-engine
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: ${{ github.repository_owner }}/compliance-engine
+          path: nex-compliance
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install kind
+        run: go install "sigs.k8s.io/kind@${KIND_VERSION}"
+
+      # Builds both images, loads them into a new cluster, applies the dev overlay and
+      # waits for every rollout.
+      - name: Deploy the dev overlay
+        run: sh "$BACKEND/k8s/kind-up.sh"
+
+      - name: Check health
+        run: |
+          check() {
+            for attempt in $(seq 1 30); do
+              if curl -fsS "$1" > /dev/null; then echo "$1 ok"; return 0; fi
+              sleep 2
+            done
+            echo "$1 did not answer"; return 1
+          }
+          check http://localhost:18080/actuator/health/readiness
+          check http://localhost:18090/health/readiness
+
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          kubectl -n nexwallet get pods,svc,statefulsets -o wide || true
+          kubectl -n nexwallet get events --sort-by=.lastTimestamp | tail -50 || true
+          for d in api transaction-worker transfer-worker compliance-engine; do
+            echo "::group::logs $d"
+            kubectl -n nexwallet logs "deployment/$d" --all-containers --tail=200 || true
+            echo "::endgroup::"
+          done
