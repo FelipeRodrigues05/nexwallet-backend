@@ -2,6 +2,7 @@ package dev.labs.nexwallet.common.messaging;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import dev.labs.nexwallet.common.observability.NexWalletMetrics;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
@@ -69,6 +70,7 @@ public class OutboxRelay implements SmartLifecycle {
     private final NamedParameterJdbcTemplate namedJdbcTemplate;
     private final TransactionTemplate transactionTemplate;
     private final RabbitTemplate rabbitTemplate;
+    private final NexWalletMetrics metrics;
 
     private final int batchSize;
     private final Duration pollInterval;
@@ -85,6 +87,7 @@ public class OutboxRelay implements SmartLifecycle {
                        NamedParameterJdbcTemplate namedJdbcTemplate,
                        TransactionTemplate transactionTemplate,
                        RabbitTemplate rabbitTemplate,
+                       NexWalletMetrics metrics,
                        @Value("${app.outbox.relay.batch-size:100}") int batchSize,
                        @Value("${app.outbox.relay.poll-interval:500ms}") Duration pollInterval,
                        @Value("${app.outbox.relay.max-backoff:30s}") Duration maxBackoff,
@@ -94,6 +97,7 @@ public class OutboxRelay implements SmartLifecycle {
         this.namedJdbcTemplate = namedJdbcTemplate;
         this.transactionTemplate = transactionTemplate;
         this.rabbitTemplate = rabbitTemplate;
+        this.metrics = metrics;
         this.batchSize = batchSize;
         this.pollInterval = pollInterval;
         this.maxBackoff = maxBackoff;
@@ -167,6 +171,7 @@ public class OutboxRelay implements SmartLifecycle {
      */
     int relayBatch() {
         RuntimeException[] failure = new RuntimeException[1];
+        int[] failedCount = new int[1];
         Integer sent = transactionTemplate.execute(status -> {
             List<OutboxRow> rows = jdbcTemplate.query(CLAIM_SQL, (rs, i) -> new OutboxRow(
                     rs.getObject("id", UUID.class),
@@ -205,13 +210,19 @@ public class OutboxRelay implements SmartLifecycle {
             undelivered.forEach((id, problem) ->
                     namedJdbcTemplate.update(MARK_FAILED_SQL, Map.of("ids", List.of(id), "error", problem)));
             if (!undelivered.isEmpty()) {
+                failedCount[0] = undelivered.size();
                 failure[0] = new IllegalStateException("%d of %d outbox events not delivered, first: %s"
                         .formatted(undelivered.size(), rows.size(), undelivered.values().iterator().next()));
             }
             return delivered.size();
         });
-        if (failure[0] != null) throw failure[0];
-        return sent == null ? 0 : sent;
+        int delivered = sent == null ? 0 : sent;
+        metrics.outboxPublished(delivered);
+        if (failure[0] != null) {
+            metrics.outboxFailed(failedCount[0]);
+            throw failure[0];
+        }
+        return delivered;
     }
 
     /** Null when the broker confirmed the message and did not return it; otherwise why not. */

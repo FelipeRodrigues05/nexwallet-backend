@@ -49,7 +49,8 @@ class OutboxRelayTest {
     @SuppressWarnings("unchecked")
     void setUp() throws Exception {
         relay = new OutboxRelay(jdbcTemplate, namedJdbcTemplate, new TransactionTemplate(transactionManager),
-                rabbitTemplate, 100, Duration.ofMillis(500), Duration.ofSeconds(30), Duration.ofSeconds(1), 7);
+                rabbitTemplate, new dev.labs.nexwallet.common.observability.NexWalletMetrics(
+                        new io.micrometer.core.instrument.simple.SimpleMeterRegistry()), 100, Duration.ofMillis(500), Duration.ofSeconds(30), Duration.ofSeconds(1), 7);
 
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(100))).thenAnswer(invocation -> {
             RowMapper<Object> mapper = invocation.getArgument(1);

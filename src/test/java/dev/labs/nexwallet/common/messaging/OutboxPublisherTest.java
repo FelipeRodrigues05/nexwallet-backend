@@ -60,4 +60,17 @@ class OutboxPublisherTest {
             EventContext.restore(previous);
         }
     }
+
+    @Test
+    void anEventEnqueuedDuringAnHttpRequestJoinsTheRequestsFlow() {
+        org.slf4j.MDC.put(dev.labs.nexwallet.common.observability.CorrelationId.MDC_KEY, "req-42");
+        try {
+            EventEnvelope event = outboxPublisher.enqueue("ex", "rk", EventTypes.TRANSFER_REQUESTED, Map.of("transferId", 3));
+
+            assertThat(event.correlationId()).isEqualTo("req-42");
+            assertThat(event.causationId()).isNull();
+        } finally {
+            org.slf4j.MDC.clear();
+        }
+    }
 }

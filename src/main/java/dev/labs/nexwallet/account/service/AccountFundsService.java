@@ -6,10 +6,13 @@ import dev.labs.nexwallet.account.screening.ComplianceScreeningClient;
 import dev.labs.nexwallet.common.exception.AccountNotFoundException;
 import dev.labs.nexwallet.common.exception.ComplianceBlockedException;
 import dev.labs.nexwallet.common.exception.InsufficientFundsException;
+import dev.labs.nexwallet.common.observability.NexWalletMetrics;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -54,6 +57,7 @@ public class AccountFundsService {
     private final FindAccountService findAccountService;
     private final ComplianceScreeningClient screeningClient;
     private final AccountEventPublisher accountEventPublisher;
+    private final NexWalletMetrics metrics;
 
     @Transactional(noRollbackFor = ComplianceBlockedException.class)
     public void addFunds(Long accountId, BigDecimal amount) {
@@ -63,6 +67,7 @@ public class AccountFundsService {
         Account account = loadFresh(accountId);
         account.setBalance(account.getBalance().add(amount));
         published(account, amount);
+        countAfterCommit("credit", amount);
     }
 
     @Transactional(noRollbackFor = ComplianceBlockedException.class)
@@ -73,6 +78,7 @@ public class AccountFundsService {
         Account account = loadFresh(accountId);
         debit(account, amount);
         published(account, amount.negate());
+        countAfterCommit("debit", amount);
     }
 
     /** Moves {@code amount} from one account to another in one transaction. */
@@ -97,6 +103,7 @@ public class AccountFundsService {
         to.setBalance(to.getBalance().add(creditAmount));
         published(from, debitAmount.negate());
         published(to, creditAmount);
+        countAfterCommit("transfer", debitAmount);
     }
 
     /**
@@ -114,6 +121,20 @@ public class AccountFundsService {
     private void published(Account account, BigDecimal signedAmount) {
         entityManager.flush();
         accountEventPublisher.balanceChanged(account, signedAmount);
+    }
+
+    /** Counts the movement only if it commits: a rolled-back one moved no money. */
+    private void countAfterCommit(String kind, BigDecimal amount) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            metrics.moneyMoved(kind, amount);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                metrics.moneyMoved(kind, amount);
+            }
+        });
     }
 
     private static void debit(Account account, BigDecimal amount) {

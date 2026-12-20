@@ -10,6 +10,8 @@ import dev.labs.nexwallet.common.exception.MovementUnderReviewException;
 import dev.labs.nexwallet.common.messaging.EventContext;
 import dev.labs.nexwallet.common.messaging.EventEnvelope;
 import dev.labs.nexwallet.common.messaging.EventTypes;
+import dev.labs.nexwallet.common.observability.CorrelationId;
+import dev.labs.nexwallet.common.observability.NexWalletMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
@@ -53,12 +55,15 @@ public class ComplianceScreeningClient {
     private final ObjectMapper objectMapper;
     private final boolean enabled;
     private final Duration timeout;
+    private final NexWalletMetrics metrics;
 
     public ComplianceScreeningClient(ConnectionFactory connectionFactory,
                                      ObjectMapper objectMapper,
+                                     NexWalletMetrics metrics,
                                      @Value("${app.compliance.screening.enabled:true}") boolean enabled,
                                      @Value("${app.compliance.screening.timeout:2s}") Duration timeout) {
         this.objectMapper = objectMapper;
+        this.metrics = metrics;
         this.enabled = enabled;
         this.timeout = timeout;
         // A template of its own: the shared one has other timeouts, and defining a
@@ -75,8 +80,27 @@ public class ComplianceScreeningClient {
     /** Screens money leaving {@code debit} (or null) and arriving at {@code credit} (or null). */
     public ScreeningDecision screen(BigDecimal amount, Account debit, Account credit) {
         if (!enabled) {
+            metrics.screening("SKIPPED", Duration.ZERO);
             return ScreeningDecision.SKIPPED;
         }
+        long started = System.nanoTime();
+        ScreeningDecision decision;
+        try {
+            decision = ask(amount, debit, credit);
+        } catch (ComplianceUnavailableException e) {
+            metrics.screening("UNAVAILABLE", Duration.ofNanos(System.nanoTime() - started));
+            throw e;
+        }
+        // A fixed tag set: an unexpected value from the engine must not create new series.
+        String tag = switch (decision.decision()) {
+            case "APPROVED", "REVIEW", "REJECTED" -> decision.decision();
+            default -> "UNKNOWN";
+        };
+        metrics.screening(tag, Duration.ofNanos(System.nanoTime() - started));
+        return check(decision);
+    }
+
+    private ScreeningDecision ask(BigDecimal amount, Account debit, Account credit) {
         EventEnvelope request = request(amount, debit, credit);
         Message reply;
         try {
@@ -94,6 +118,10 @@ public class ComplianceScreeningClient {
         ScreeningDecision decision = parse(reply, request.eventId());
         log.info("Movement screened: requestId={} screeningId={} amount={} score={} decision={}",
                 request.eventId(), decision.screeningId(), amount, decision.score(), decision.decision());
+        return decision;
+    }
+
+    private static ScreeningDecision check(ScreeningDecision decision) {
         return switch (decision.decision()) {
             case "APPROVED" -> decision;
             case "REVIEW" -> throw new MovementUnderReviewException(decision);
@@ -116,7 +144,7 @@ public class ComplianceScreeningClient {
                 EventTypes.COMPLIANCE_SCREENING_REQUESTED,
                 EventTypes.CURRENT_VERSION,
                 Instant.now(),
-                cause != null ? cause.correlationId() : eventId.toString(),
+                cause != null ? cause.correlationId() : CorrelationId.currentOr(eventId.toString()),
                 cause != null ? cause.eventId().toString() : null,
                 objectMapper.valueToTree(payload));
     }
