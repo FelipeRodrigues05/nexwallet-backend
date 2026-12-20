@@ -10,9 +10,9 @@ resources:
   - postgres.yaml
   - rabbitmq.yaml
   - mailpit.yaml
-  # The compliance-engine (sibling repository): the bank refuses every money movement
-  # it does not approve, so they are deployed together.
-  - ../../../../compliance-engine/deploy/k8s/base
+  # The compliance-engine (repository nex-compliance, next to nex-wallet): the bank
+  # refuses every money movement it does not approve, so they are deployed together.
+  - ../../../../../nex-compliance/deploy/k8s/base
   - compliance-postgres.yaml
 
 # Dev-only values, same as docker-compose.yaml. Never reuse them outside a local cluster.
@@ -36,6 +36,10 @@ secretGenerator:
 
 configMapGenerator:
   - name: nexwallet-config
+    behavior: merge
+    literals:
+      - APP_ENVIRONMENT=kind
+  - name: compliance-engine-config
     behavior: merge
     literals:
       - APP_ENVIRONMENT=kind

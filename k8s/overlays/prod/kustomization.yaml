@@ -12,9 +12,10 @@ namespace: nexwallet
 
 resources:
   - ../../base
-  # The compliance-engine (sibling repository). Needs a compliance-engine-secrets Secret
-  # with DATABASE_URL (its own managed PostgreSQL), AMQP_URL and JWT_SECRET.
-  - ../../../../compliance-engine/deploy/k8s/base
+  # The compliance-engine (repository nex-compliance, next to nex-wallet). Needs a
+  # compliance-engine-secrets Secret with DATABASE_URL (its own managed PostgreSQL),
+  # AMQP_URL and JWT_SECRET.
+  - ../../../../../nex-compliance/deploy/k8s/base
   - hpa.yaml
   - pdb.yaml
   - ingress.yaml
@@ -29,6 +30,10 @@ configMapGenerator:
       - APP_ENVIRONMENT=prod
       - MAIL_HOST=CHANGE-ME-smtp-host
       - MAIL_PORT=587
+  - name: compliance-engine-config
+    behavior: merge
+    literals:
+      - APP_ENVIRONMENT=prod
 
 replicas:
   - name: api
