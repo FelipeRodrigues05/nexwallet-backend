@@ -35,6 +35,10 @@ public class BacklogMetrics {
             """;
     private static final String STALE_TRANSACTIONS_SQL =
             "SELECT count(*) FROM transactions WHERE status = 'PENDING' AND created_at < ?";
+    private static final String HELD_SQL = """
+            SELECT (SELECT count(*) FROM idempotent_requests WHERE status = 'HELD')
+                 + (SELECT count(*) FROM transfers WHERE status = 'HELD_FOR_REVIEW')
+            """;
     private static final String STALE_TRANSFERS_SQL =
             "SELECT count(*) FROM transfers WHERE status = 'PENDING' AND created_at < ?";
 
@@ -46,6 +50,7 @@ public class BacklogMetrics {
     private final AtomicLong outboxOldestAgeSeconds = new AtomicLong();
     private final AtomicLong staleTransactions = new AtomicLong();
     private final AtomicLong staleTransfers = new AtomicLong();
+    private final AtomicLong heldPayments = new AtomicLong();
 
     public BacklogMetrics(JdbcTemplate jdbcTemplate, MeterRegistry registry,
                           @Value("${app.metrics.backlog.stale-after:5m}") Duration staleAfter,
@@ -63,6 +68,8 @@ public class BacklogMetrics {
                 .description("Transactions still PENDING after app.metrics.backlog.stale-after").register(registry);
         Gauge.builder("nexwallet.transfers.pending.stale", staleTransfers, AtomicLong::get)
                 .description("Transfers still PENDING after app.metrics.backlog.stale-after").register(registry);
+        Gauge.builder("nexwallet.payments.held", heldPayments, AtomicLong::get)
+                .description("Payments and transfers waiting on a compliance analyst").register(registry);
     }
 
     @Scheduled(initialDelayString = "${app.metrics.backlog.initial-delay:10s}",
@@ -76,6 +83,8 @@ public class BacklogMetrics {
             LocalDateTime threshold = LocalDateTime.now(storageZone).minus(staleAfter);
             staleTransactions.set(count(STALE_TRANSACTIONS_SQL, threshold));
             staleTransfers.set(count(STALE_TRANSFERS_SQL, threshold));
+            Long held = jdbcTemplate.queryForObject(HELD_SQL, Long.class);
+            heldPayments.set(held == null ? 0 : held);
         } catch (RuntimeException e) {
             // Keep the last values; a failing metrics query must not disturb the api.
             log.warn("Backlog metrics refresh failed: {}", e.getMessage());

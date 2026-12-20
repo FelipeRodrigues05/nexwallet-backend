@@ -3,6 +3,7 @@ package dev.labs.nexwallet.transfer.messaging;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.account.screening.ComplianceScreeningClient.ScreeningDecision;
+import dev.labs.nexwallet.account.screening.PreApprovalContext;
 import dev.labs.nexwallet.account.service.AccountFundsService;
 import dev.labs.nexwallet.common.exception.ComplianceUnavailableException;
 import dev.labs.nexwallet.common.exception.InsufficientFundsException;
@@ -31,6 +32,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -100,16 +102,35 @@ class TransferConsumerTest {
     }
 
     @Test
-    void heldForReviewFailsTheTransferAndMovesNothing() {
+    void heldForReviewParksTheTransferWithItsCaseAndMovesNothing() {
         doThrow(new MovementUnderReviewException(DECISION))
                 .when(accountFundsService).transferFunds(anyLong(), anyLong(), any(BigDecimal.class));
 
         consumer.consume(event());
 
-        assertThat(transfer.getStatus()).isEqualTo(TransferStatusEnum.FAILED);
+        assertThat(transfer.getStatus()).isEqualTo(TransferStatusEnum.HELD_FOR_REVIEW);
+        assertThat(transfer.getScreeningId()).isEqualTo(DECISION.screeningId());
         verify(transferRepository).save(transfer);
         verifyNoInteractions(createTransactionService);
         verify(transferPublisher, never()).publishResponse(anyLong());
+        verify(metrics).transferProcessed("held");
+    }
+
+    @Test
+    void aReleasedTransferPresentsItsCaseAsPreApproval() {
+        UUID caseId = UUID.randomUUID();
+        transfer.setScreeningId(caseId);
+        AtomicReference<UUID> seen = new AtomicReference<>();
+        doAnswer(inv -> {
+            seen.set(PreApprovalContext.current());
+            return null;
+        }).when(accountFundsService).transferFunds(anyLong(), anyLong(), any(BigDecimal.class));
+
+        consumer.consume(event());
+
+        assertThat(seen.get()).isEqualTo(caseId);
+        assertThat(PreApprovalContext.current()).isNull();
+        verify(transferPublisher).publishResponse(10L);
     }
 
     @Test

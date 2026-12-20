@@ -65,6 +65,14 @@ public class NexWalletMetrics {
                 .record(lag.isNegative() ? Duration.ZERO : lag);
     }
 
+    /**
+     * A money-moving request through the payment executor or its later release: completed,
+     * held, rejected, replayed, released, release_failed or release_rejected.
+     */
+    public void paymentRequest(String operation, String outcome) {
+        registry.counter("nexwallet.payment.requests", "operation", operation, "outcome", outcome).increment();
+    }
+
     public void outboxPublished(int count) {
         if (count > 0) registry.counter("nexwallet.outbox.published").increment(count);
     }

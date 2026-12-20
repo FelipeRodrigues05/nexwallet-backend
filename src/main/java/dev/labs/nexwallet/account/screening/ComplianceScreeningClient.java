@@ -39,8 +39,9 @@ import java.util.UUID;
  * <p>Fails closed: if the engine does not answer within the timeout, is not running (the
  * request is returned as unroutable), or answers something unreadable, the movement is
  * refused with {@link ComplianceUnavailableException}. A REVIEW decision refuses it too
- * ({@link MovementUnderReviewException}); an analyst's approval lets the customer's retry
- * of the same movement through.
+ * ({@link MovementUnderReviewException}); once an analyst approves the case, the bank runs the
+ * held movement again with the case id as {@code preApprovalId} ({@link PreApprovalContext})
+ * and the engine lets it through.
  *
  * <p>The request is not written to the outbox: it changes nothing in the bank and the
  * caller needs the answer now. The engine stores every decision, so a redelivered request
@@ -136,6 +137,11 @@ public class ComplianceScreeningClient {
         payload.put("amount", amount);
         payload.put("debit", party(debit));
         payload.put("credit", party(credit));
+        UUID preApprovalId = PreApprovalContext.current();
+        if (preApprovalId != null) {
+            // Releasing a held movement: consume exactly that case's approval.
+            payload.put("preApprovalId", preApprovalId);
+        }
 
         UUID eventId = UUID.randomUUID();
         EventEnvelope cause = EventContext.current();

@@ -1364,22 +1364,134 @@
       }
     },
     {
+      "type": "stat",
+      "title": "Pagamentos retidos aguardando analista",
+      "id": 26,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(nexwallet_payments_held)",
+          "legendFormat": "",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 66
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "background",
+        "textMode": "auto",
+        "graphMode": "none"
+      },
+      "description": "Requests HELD (PIX, QR code, boleto) e transferências HELD_FOR_REVIEW."
+    },
+    {
+      "type": "timeseries",
+      "title": "Requisições de pagamento por desfecho",
+      "id": 27,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (operation, outcome) (rate(nexwallet_payment_requests_total[$__rate_interval])) * 60",
+          "legendFormat": "{{operation}} {{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 18,
+        "x": 6,
+        "y": 66
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Por minuto. held = retido; released = executado após aprovação; replayed = reenvio com a mesma Idempotency-Key."
+    },
+    {
       "type": "row",
       "title": "Filas (RabbitMQ)",
-      "id": 26,
+      "id": 28,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 66
+        "y": 70
       },
       "panels": []
     },
     {
       "type": "stat",
       "title": "Fila mais lenta (p95 de processamento)",
-      "id": 27,
+      "id": 29,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1401,7 +1513,7 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 67
+        "y": 71
       },
       "fieldConfig": {
         "defaults": {
@@ -1424,7 +1536,7 @@
     {
       "type": "stat",
       "title": "Maior atraso até processar (p95)",
-      "id": 28,
+      "id": 30,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1446,7 +1558,7 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 67
+        "y": 71
       },
       "fieldConfig": {
         "defaults": {
@@ -1470,7 +1582,7 @@
     {
       "type": "stat",
       "title": "Mensagens em DLQ",
-      "id": 29,
+      "id": 31,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1492,7 +1604,7 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 67
+        "y": 71
       },
       "fieldConfig": {
         "defaults": {
@@ -1527,7 +1639,7 @@
     {
       "type": "stat",
       "title": "Mensagens aguardando (todas as filas)",
-      "id": 30,
+      "id": 32,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1549,7 +1661,7 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 67
+        "y": 71
       },
       "fieldConfig": {
         "defaults": {
@@ -1588,7 +1700,7 @@
     {
       "type": "timeseries",
       "title": "Tempo de processamento p95 por fila",
-      "id": 31,
+      "id": 33,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1608,7 +1720,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 71
+        "y": 75
       },
       "fieldConfig": {
         "defaults": {
@@ -1641,7 +1753,7 @@
     {
       "type": "timeseries",
       "title": "Atraso até processar p95 por consumer",
-      "id": 32,
+      "id": 34,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1661,7 +1773,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 71
+        "y": 75
       },
       "fieldConfig": {
         "defaults": {
@@ -1694,7 +1806,7 @@
     {
       "type": "timeseries",
       "title": "Mensagens prontas e em processamento por fila",
-      "id": 33,
+      "id": 35,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1723,7 +1835,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 79
+        "y": 83
       },
       "fieldConfig": {
         "defaults": {
@@ -1756,7 +1868,7 @@
     {
       "type": "timeseries",
       "title": "Vazão por fila (mensagens/s)",
-      "id": 34,
+      "id": 36,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1776,7 +1888,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 79
+        "y": 83
       },
       "fieldConfig": {
         "defaults": {
@@ -1809,7 +1921,7 @@
     {
       "type": "table",
       "title": "Resumo por fila",
-      "id": 35,
+      "id": 37,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1904,7 +2016,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 87
+        "y": 91
       },
       "fieldConfig": {
         "defaults": {},
@@ -1985,7 +2097,7 @@
     {
       "type": "timeseries",
       "title": "Consumers do banco por resultado",
-      "id": 36,
+      "id": 38,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2005,7 +2117,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 96
+        "y": 100
       },
       "fieldConfig": {
         "defaults": {
@@ -2038,7 +2150,7 @@
     {
       "type": "timeseries",
       "title": "Outbox",
-      "id": 37,
+      "id": 39,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2076,7 +2188,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 96
+        "y": 100
       },
       "fieldConfig": {
         "defaults": {
