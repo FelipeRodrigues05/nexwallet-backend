@@ -50,7 +50,7 @@ public class PayCardBillService {
         }
 
         accountFundsService.subtractFunds(checkingAccountId, bill.getTotalAmount());
-        createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, bill.getTotalAmount(), "CREDIT CARD BILL PAYMENT"));
+        createTransactionService.record(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, bill.getTotalAmount(), "CREDIT CARD BILL PAYMENT"));
 
         Card card = bill.getCard();
         card.setUsedLimit(card.getUsedLimit().subtract(bill.getTotalAmount()).max(BigDecimal.ZERO));

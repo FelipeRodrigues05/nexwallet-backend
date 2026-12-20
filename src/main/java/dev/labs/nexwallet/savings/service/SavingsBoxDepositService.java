@@ -36,7 +36,7 @@ public class SavingsBoxDepositService {
         accountFundsService.subtractFunds(account.getId(), data.amount());
         box.setBalance(box.getBalance().add(data.amount()));
 
-        createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, data.amount(), "SAVINGS BOX DEPOSIT: " + box.getName()));
+        createTransactionService.record(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, data.amount(), "SAVINGS BOX DEPOSIT: " + box.getName()));
 
         SavingsBox saved = savingsBoxRepository.save(box);
         log.info("Savings box deposit: boxId={} amount={}", boxId, data.amount());

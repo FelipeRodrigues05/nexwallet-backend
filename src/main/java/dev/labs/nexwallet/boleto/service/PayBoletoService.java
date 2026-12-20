@@ -48,14 +48,14 @@ public class PayBoletoService {
 
         Account issuerAccount = findAccountService.getById(boleto.getIssuerAccountId());
 
-        createTransactionService.create(new CreateTransactionDTO(
+        createTransactionService.record(new CreateTransactionDTO(
                 payerAccount,
                 TransactionTypeEnum.DEBIT,
                 boleto.getAmount(),
                 "BOLETO: " + boleto.getDescription()
         ));
 
-        createTransactionService.create(new CreateTransactionDTO(
+        createTransactionService.record(new CreateTransactionDTO(
                 issuerAccount,
                 TransactionTypeEnum.CREDIT,
                 boleto.getAmount(),

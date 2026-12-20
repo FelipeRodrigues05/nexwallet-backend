@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -70,7 +71,8 @@ class ApplyLoanServiceTest {
 
         assertThat(result.getStatus()).isEqualTo(LoanStatus.ACTIVE);
         verify(accountFundsService).addFunds(1L, new BigDecimal("5000.00"));
-        verify(createTransactionService).create(any());
+        verify(createTransactionService).record(any());
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test

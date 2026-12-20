@@ -36,8 +36,8 @@ public class ApplyInvestmentService {
 
         accountFundsService.transferFunds(checkingAccount.getId(), investmentAccount.getId(), data.amount());
 
-        createTransactionService.create(new CreateTransactionDTO(checkingAccount, TransactionTypeEnum.DEBIT, data.amount(), "TO INVESTMENT ACCOUNT"));
-        createTransactionService.create(new CreateTransactionDTO(investmentAccount, TransactionTypeEnum.CREDIT, data.amount(), "FROM CHECKING ACCOUNT"));
+        createTransactionService.record(new CreateTransactionDTO(checkingAccount, TransactionTypeEnum.DEBIT, data.amount(), "TO INVESTMENT ACCOUNT"));
+        createTransactionService.record(new CreateTransactionDTO(investmentAccount, TransactionTypeEnum.CREDIT, data.amount(), "FROM CHECKING ACCOUNT"));
 
         log.info("Investment applied: userId={} amount={}", data.userId(), data.amount());
         return findAccountService.getById(investmentAccount.getId());
