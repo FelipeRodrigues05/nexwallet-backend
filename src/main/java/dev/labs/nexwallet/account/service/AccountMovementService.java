@@ -16,6 +16,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+/**
+ * Moves money between a user's own checking and savings accounts. Both legs go through one
+ * {@link AccountFundsService#transferFunds} call (one compliance screening, one lock, one
+ * commit) and are then recorded for the statement; queueing them as two transactions would let
+ * one leg be applied without the other.
+ */
 @Service
 @RequiredArgsConstructor
 public class AccountMovementService {
@@ -23,6 +29,7 @@ public class AccountMovementService {
     private static final Logger log = LoggerFactory.getLogger(AccountMovementService.class);
 
     private final FindAccountService findAccountService;
+    private final AccountFundsService accountFundsService;
     private final CreateTransactionService createTransactionService;
 
     @Transactional
@@ -37,14 +44,15 @@ public class AccountMovementService {
             throw new InsufficientFundsException("Insufficient balance for deposit.");
         }
 
-        createTransactionService.create(
+        accountFundsService.transferFunds(checkingAccount.getId(), savingsAccount.getId(), data.amount());
+        createTransactionService.record(
                 new CreateTransactionDTO(checkingAccount, TransactionTypeEnum.DEBIT, data.amount(), "TRANSFER TO SAVINGS")
         );
-        createTransactionService.create(
+        createTransactionService.record(
                 new CreateTransactionDTO(savingsAccount, TransactionTypeEnum.DEPOSIT, data.amount(), "DEPOSIT TO SAVING ACCOUNT")
         );
 
-        log.info("Deposit queued: userId={} amount={}", data.userId(), data.amount());
+        log.info("Deposit to savings: userId={} amount={}", data.userId(), data.amount());
         return savingsAccount;
     }
 
@@ -60,14 +68,15 @@ public class AccountMovementService {
             throw new InsufficientFundsException("Insufficient balance for withdrawal.");
         }
 
-        createTransactionService.create(
+        accountFundsService.transferFunds(savingsAccount.getId(), checkingAccount.getId(), data.amount());
+        createTransactionService.record(
                 new CreateTransactionDTO(savingsAccount, TransactionTypeEnum.WITHDRAW, data.amount(), "WITHDRAW TO CHECKING ACCOUNT")
         );
-        createTransactionService.create(
+        createTransactionService.record(
                 new CreateTransactionDTO(checkingAccount, TransactionTypeEnum.CREDIT, data.amount(), "TRANSFER FROM SAVINGS")
         );
 
-        log.info("Withdraw queued: userId={} amount={}", data.userId(), data.amount());
+        log.info("Withdraw from savings: userId={} amount={}", data.userId(), data.amount());
         return checkingAccount;
     }
 

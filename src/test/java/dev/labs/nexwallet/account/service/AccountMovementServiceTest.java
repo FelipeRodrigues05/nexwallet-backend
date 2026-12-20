@@ -26,6 +26,7 @@ import static org.mockito.Mockito.*;
 class AccountMovementServiceTest {
 
     @Mock private FindAccountService findAccountService;
+    @Mock private AccountFundsService accountFundsService;
     @Mock private CreateTransactionService createTransactionService;
 
     @InjectMocks private AccountMovementService accountMovementService;
@@ -49,7 +50,7 @@ class AccountMovementServiceTest {
     }
 
     @Test
-    void deposit_shouldCreateTwoTransactionsAndReturnSavingsAccount() {
+    void deposit_shouldMoveBothLegsAtomicallyAndRecordThem() {
         DepositDTO dto = new DepositDTO(1L, new BigDecimal("200.00"));
         when(findAccountService.getFirstByUserAndType(1L, AccountTypeEnum.CHECKING)).thenReturn(checkingAccount);
         when(findAccountService.getFirstByUserAndType(1L, AccountTypeEnum.SAVINGS)).thenReturn(savingsAccount);
@@ -57,7 +58,9 @@ class AccountMovementServiceTest {
         Account result = accountMovementService.deposit(dto);
 
         assertThat(result).isEqualTo(savingsAccount);
-        verify(createTransactionService, times(2)).create(any());
+        verify(accountFundsService).transferFunds(1L, 2L, new BigDecimal("200.00"));
+        verify(createTransactionService, times(2)).record(any());
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test
@@ -93,7 +96,7 @@ class AccountMovementServiceTest {
     }
 
     @Test
-    void withdraw_shouldCreateTwoTransactionsAndReturnCheckingAccount() {
+    void withdraw_shouldMoveBothLegsAtomicallyAndRecordThem() {
         WithdrawDTO dto = new WithdrawDTO(1L, new BigDecimal("300.00"));
         when(findAccountService.getFirstByUserAndType(1L, AccountTypeEnum.CHECKING)).thenReturn(checkingAccount);
         when(findAccountService.getFirstByUserAndType(1L, AccountTypeEnum.SAVINGS)).thenReturn(savingsAccount);
@@ -101,7 +104,9 @@ class AccountMovementServiceTest {
         Account result = accountMovementService.withdraw(dto);
 
         assertThat(result).isEqualTo(checkingAccount);
-        verify(createTransactionService, times(2)).create(any());
+        verify(accountFundsService).transferFunds(2L, 1L, new BigDecimal("300.00"));
+        verify(createTransactionService, times(2)).record(any());
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test
