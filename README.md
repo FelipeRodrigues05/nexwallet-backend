@@ -79,7 +79,11 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 - Validação: recebedores distintos, diferentes do emissor, contas correntes ativas, percentuais até 100% e soma que caiba no valor. Em QR code de valor aberto, os valores fixos são conferidos no pagamento
 - No pagamento, o pagador é debitado uma vez e todos os recebedores creditados numa única transação (`AccountFundsService.distributeFunds`), com uma única consulta ao compliance para o pagamento inteiro. Se ficar em revisão, o pagamento inteiro é retido e liberado depois da aprovação com a mesma `Idempotency-Key`
 - Cada parte vira um lançamento no extrato do recebedor e uma linha em `split_settlements`. `GET /splits/boleto/{id}` e `GET /splits/pix-qrcode/{id}` mostram as regras e o que cada pagamento distribuiu
-- Devolução de pagamentos com split ainda não existe (a devolução PIX cobre só transferências); a fase 2 prevê o estorno proporcional
+- **Estorno** (`POST /splits/refunds`, com `Idempotency-Key`): o emissor devolve parte ou todo o pagamento ao pagador (`{"paymentReference", "requesterAccountId", "amount", "reason"}`). A referência é o código do boleto ou a do pagamento do QR code, listada em `GET /splits/...`
+  - Cada recebedor devolve na proporção do que recebeu, arredondado para baixo; o emissor devolve o resto e absorve os centavos. Estornos parciais somam as mesmas proporções de um estorno total, e o total estornado nunca passa do pago
+  - O emissor é o responsável: se um recebedor não tem saldo para a parte dele (ou a conta não está ativa), o emissor paga essa parte, e o estorno registra quanto aquele recebedor ficou devendo ao emissor (`covered_amount`). Se nem o emissor tem saldo, nada se move
+  - O pagador recebe tudo numa única transação (`AccountFundsService.collectFunds`), com uma consulta ao compliance sobre o crédito dele; se ficar em revisão, o estorno é retido e liberado como os pagamentos
+  - `GET /splits/payments/{paymentReference}/refunds` lista os estornos de um pagamento e cada parte
 
 ### Investimentos
 - Transferência entre conta corrente e conta investimento
@@ -182,6 +186,7 @@ As migrações são gerenciadas pelo **Flyway**:
 | V7 | `V7__backlog_metric_indexes.sql` | Índices parciais para as métricas de transações e transferências `PENDING` |
 | V8 | `V8__idempotent_requests_and_held_transfers.sql` | Tabela `idempotent_requests` (Idempotency-Key e pagamentos retidos) e `transfers.screening_id` |
 | V9 | `V9__split_payments.sql` | Regras de split por cobrança (`charge_split_rules`) e o que cada recebedor recebeu (`split_settlements`) |
+| V10 | `V10__split_refunds.sql` | Estornos de split (`split_refunds`, `split_refund_legs`) e `split_settlements.refunded_amount` |
 
 Em um banco já existente, `baseline-on-migrate=true` garante que o Flyway execute apenas as migrações novas.
 

@@ -45,6 +45,10 @@ public class SplitSettlement {
     @Column(name = "primary_recipient", nullable = false)
     private boolean primaryRecipient;
 
+    /** How much of this part has been refunded so far. */
+    @Column(name = "refunded_amount", precision = 10, scale = 2, nullable = false)
+    private BigDecimal refundedAmount = BigDecimal.ZERO;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

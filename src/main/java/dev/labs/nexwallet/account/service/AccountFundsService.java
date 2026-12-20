@@ -1,6 +1,7 @@
 package dev.labs.nexwallet.account.service;
 
 import dev.labs.nexwallet.account.messaging.AccountEventPublisher;
+import dev.labs.nexwallet.account.enums.AccountStatusEnum;
 import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.account.screening.ComplianceScreeningClient;
 import dev.labs.nexwallet.common.exception.AccountNotFoundException;
@@ -159,6 +160,108 @@ public class AccountFundsService {
             published(to, credit.amount());
         }
         countAfterCommit("split", total);
+    }
+
+    /** One account's part of {@link #collectFunds}. */
+    public record Share(Long accountId, BigDecimal amount) {
+    }
+
+    /**
+     * What {@link #collectFunds} took from one account: its share, what was actually debited
+     * and, for an account that could not pay, what the guarantor covered for it.
+     */
+    public record Collected(Long accountId, BigDecimal share, BigDecimal debited, BigDecimal coveredByGuarantor) {
+    }
+
+    /**
+     * Takes a share from several accounts and credits the sum to one: a split payment's refund.
+     * A share whose account cannot pay it in full (balance too low, or not active) is paid
+     * entirely by {@code guarantorAccountId} instead, so the refund never depends on every
+     * recipient still holding the money. If the guarantor cannot pay its own share plus what
+     * it covers, nothing moves.
+     *
+     * <p>The compliance-engine screens the money arriving at the destination; the debits only
+     * return money each account received from it. Every row is locked in one statement in
+     * ascending id order and all balances commit together.
+     *
+     * @return one entry per account debited, the guarantor last
+     */
+    @Transactional(noRollbackFor = {ComplianceBlockedException.class, InsufficientFundsException.class})
+    public List<Collected> collectFunds(Long toAccountId, Long guarantorAccountId, List<Share> shares) {
+        if (shares == null || shares.isEmpty()) {
+            throw new IllegalArgumentException("A refund needs at least one share");
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal guarantorShare = BigDecimal.ZERO;
+        Set<Long> accounts = new HashSet<>();
+        for (Share share : shares) {
+            requirePositive(share.amount());
+            if (share.accountId().equals(toAccountId) || !accounts.add(share.accountId())) {
+                throw new IllegalArgumentException("Refund shares must come from distinct accounts other than the destination");
+            }
+            if (share.accountId().equals(guarantorAccountId)) guarantorShare = share.amount();
+            total = total.add(share.amount());
+        }
+        if (guarantorAccountId.equals(toAccountId)) {
+            throw new IllegalArgumentException("The guarantor cannot be the destination");
+        }
+
+        screeningClient.screen(total, null, findAccountService.getById(toAccountId));
+
+        List<Long> ids = new ArrayList<>(accounts);
+        ids.add(guarantorAccountId);
+        ids.add(toAccountId);
+        lockRows(ids.toArray(Long[]::new));
+
+        // Decide every debit before changing any balance: a guarantor short of funds must
+        // leave all balances as they were.
+        List<Collected> collected = new ArrayList<>(shares.size() + 1);
+        List<Account> debited = new ArrayList<>(shares.size() + 1);
+        BigDecimal covered = BigDecimal.ZERO;
+        for (Share share : shares) {
+            if (share.accountId().equals(guarantorAccountId)) continue;
+            Account account = loadFresh(share.accountId());
+            boolean canPay = account.getStatus() == AccountStatusEnum.ACTIVE
+                    && account.getBalance().compareTo(share.amount()) >= 0;
+            if (canPay) {
+                collected.add(new Collected(share.accountId(), share.amount(), share.amount(), BigDecimal.ZERO));
+                debited.add(account);
+            } else {
+                covered = covered.add(share.amount());
+                collected.add(new Collected(share.accountId(), share.amount(), BigDecimal.ZERO, share.amount()));
+            }
+        }
+        Account guarantor = loadFresh(guarantorAccountId);
+        BigDecimal guarantorOwes = guarantorShare.add(covered);
+        if (guarantorOwes.signum() > 0) {
+            if (guarantor.getBalance().compareTo(guarantorOwes) < 0) {
+                throw new InsufficientFundsException("Insufficient funds in the guarantor account to complete the refund");
+            }
+            collected.add(new Collected(guarantorAccountId, guarantorShare, guarantorOwes, BigDecimal.ZERO));
+        }
+
+        for (int i = 0; i < debited.size(); i++) {
+            Account account = debited.get(i);
+            BigDecimal amount = collected.get(indexOf(collected, account.getId())).debited();
+            account.setBalance(account.getBalance().subtract(amount));
+            published(account, amount.negate());
+        }
+        if (guarantorOwes.signum() > 0) {
+            guarantor.setBalance(guarantor.getBalance().subtract(guarantorOwes));
+            published(guarantor, guarantorOwes.negate());
+        }
+        Account to = loadFresh(toAccountId);
+        to.setBalance(to.getBalance().add(total));
+        published(to, total);
+        countAfterCommit("refund", total);
+        return collected;
+    }
+
+    private static int indexOf(List<Collected> collected, Long accountId) {
+        for (int i = 0; i < collected.size(); i++) {
+            if (collected.get(i).accountId().equals(accountId)) return i;
+        }
+        throw new IllegalStateException("Account " + accountId + " was not collected");
     }
 
     /**
