@@ -73,6 +73,14 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 - Pagamento com validação de vencimento
 - Expiração automática de boletos vencidos via cron
 
+### Split de pagamentos (boleto e QR code PIX)
+- Na emissão do boleto (`POST /boletos`) ou na geração do QR code, o campo opcional `splits` divide o valor entre até 10 contas: `[{"accountId": 7, "percentage": 10}, {"accountId": 9, "amount": 25.00}]`
+- O emissor é o recebedor principal e fica com o que sobra. Valores fixos são descontados primeiro, depois os percentuais (sobre o total, arredondados para baixo no centavo); os centavos do arredondamento ficam com o emissor
+- Validação: recebedores distintos, diferentes do emissor, contas correntes ativas, percentuais até 100% e soma que caiba no valor. Em QR code de valor aberto, os valores fixos são conferidos no pagamento
+- No pagamento, o pagador é debitado uma vez e todos os recebedores creditados numa única transação (`AccountFundsService.distributeFunds`), com uma única consulta ao compliance para o pagamento inteiro. Se ficar em revisão, o pagamento inteiro é retido e liberado depois da aprovação com a mesma `Idempotency-Key`
+- Cada parte vira um lançamento no extrato do recebedor e uma linha em `split_settlements`. `GET /splits/boleto/{id}` e `GET /splits/pix-qrcode/{id}` mostram as regras e o que cada pagamento distribuiu
+- Devolução de pagamentos com split ainda não existe (a devolução PIX cobre só transferências); a fase 2 prevê o estorno proporcional
+
 ### Investimentos
 - Transferência entre conta corrente e conta investimento
 - Catálogo de produtos: CDB 120% CDI, CDB 100% CDI, LCI 95% CDI, LCA 90% CDI, Tesouro Selic 2027, Tesouro Prefixado 12,75% 2029
@@ -173,6 +181,7 @@ As migrações são gerenciadas pelo **Flyway**:
 | V6 | `V6__compliance_engine_backfill.sql` | Publica `user.created`/`account.opened` de todos os usuários e contas existentes para o compliance-engine |
 | V7 | `V7__backlog_metric_indexes.sql` | Índices parciais para as métricas de transações e transferências `PENDING` |
 | V8 | `V8__idempotent_requests_and_held_transfers.sql` | Tabela `idempotent_requests` (Idempotency-Key e pagamentos retidos) e `transfers.screening_id` |
+| V9 | `V9__split_payments.sql` | Regras de split por cobrança (`charge_split_rules`) e o que cada recebedor recebeu (`split_settlements`) |
 
 Em um banco já existente, `baseline-on-migrate=true` garante que o Flyway execute apenas as migrações novas.
 

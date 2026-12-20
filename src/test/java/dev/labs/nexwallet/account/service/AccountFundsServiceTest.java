@@ -261,4 +261,83 @@ class AccountFundsServiceTest {
         order.verify(accountEventPublisher).balanceChanged(account, new BigDecimal("-100.00"));
         order.verify(accountEventPublisher).balanceChanged(other, new BigDecimal("98.00"));
     }
+
+    // ─── Split payments ──────────────────────────────────────────────────────────
+
+    private static AccountFundsService.Credit credit(long account, String amount) {
+        return new AccountFundsService.Credit(account, new BigDecimal(amount));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void distributeFunds_screensOnceAndMovesEveryPartUnderOneLock() {
+        Account third = account(3L, "0.00");
+        when(findAccountService.getById(3L)).thenReturn(third);
+        givenLockedRows(1L, 2L, 3L);
+
+        accountFundsService.distributeFunds(1L, new BigDecimal("100.00"), List.of(credit(3L, "70.00"), credit(2L, "30.00")));
+
+        ArgumentCaptor<List<ComplianceScreeningClient.SplitCredit>> screened = ArgumentCaptor.forClass(List.class);
+        verify(screeningClient).screenSplit(eq(new BigDecimal("100.00")), eq(account), screened.capture());
+        assertThat(screened.getValue()).extracting(c -> c.account().getId(), ComplianceScreeningClient.SplitCredit::amount)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(3L, new BigDecimal("70.00")),
+                        org.assertj.core.groups.Tuple.tuple(2L, new BigDecimal("30.00")));
+        verify(screeningClient, never()).screen(any(), any(), any());
+
+        verify(lockQuery).getResultList();
+        ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.forClass(Collection.class);
+        verify(lockQuery).setParameter(eq("ids"), ids.capture());
+        assertThat(ids.getValue()).containsExactly(1L, 2L, 3L);
+
+        assertThat(account.getBalance()).isEqualByComparingTo("900.00");
+        assertThat(other.getBalance()).isEqualByComparingTo("130.00");
+        assertThat(third.getBalance()).isEqualByComparingTo("70.00");
+        verify(metrics).moneyMoved("split", new BigDecimal("100.00"));
+    }
+
+    @Test
+    void distributeFunds_changesNothingWhenThePayerCannotCoverTheTotal() {
+        Account third = account(3L, "0.00");
+        when(findAccountService.getById(3L)).thenReturn(third);
+        givenLockedRows(1L, 2L, 3L);
+
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("1500.00"),
+                List.of(credit(2L, "1000.00"), credit(3L, "500.00"))))
+                .isInstanceOf(InsufficientFundsException.class);
+
+        assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+        assertThat(other.getBalance()).isEqualByComparingTo("100.00");
+        assertThat(third.getBalance()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void distributeFunds_locksNothingWhenTheSplitIsHeldForReview() {
+        when(findAccountService.getById(3L)).thenReturn(account(3L, "0.00"));
+        when(screeningClient.screenSplit(any(), any(), any()))
+                .thenThrow(new MovementUnderReviewException(decision(60, "REVIEW")));
+
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("100.00"),
+                List.of(credit(2L, "60.00"), credit(3L, "40.00"))))
+                .isInstanceOf(MovementUnderReviewException.class);
+        verify(lockQuery, never()).getResultList();
+        assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void distributeFunds_refusesPartsThatDoNotAddUpToTheTotal() {
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("100.00"), List.of(credit(2L, "99.99"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(screeningClient);
+    }
+
+    @Test
+    void distributeFunds_refusesThePayerOrARepeatedRecipient() {
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("10.00"),
+                List.of(credit(1L, "5.00"), credit(2L, "5.00"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("10.00"),
+                List.of(credit(2L, "5.00"), credit(2L, "5.00"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(screeningClient);
+    }
 }

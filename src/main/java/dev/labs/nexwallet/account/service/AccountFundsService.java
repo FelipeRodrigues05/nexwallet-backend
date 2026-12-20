@@ -14,8 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import dev.labs.nexwallet.account.screening.ComplianceScreeningClient.SplitCredit;
+
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -104,6 +109,56 @@ public class AccountFundsService {
         published(from, debitAmount.negate());
         published(to, creditAmount);
         countAfterCommit("transfer", debitAmount);
+    }
+
+    /** One recipient of {@link #distributeFunds} and what it receives. */
+    public record Credit(Long accountId, BigDecimal amount) {
+    }
+
+    /**
+     * Debits {@code total} from one account and credits it, in parts, to several others: a split
+     * payment. One compliance screening for the whole payment, every row locked in one
+     * statement in ascending id order, and all balances commit together. The parts must be
+     * positive, go to distinct accounts other than the payer, and add up to {@code total}.
+     */
+    @Transactional(noRollbackFor = {ComplianceBlockedException.class, InsufficientFundsException.class})
+    public void distributeFunds(Long fromAccountId, BigDecimal total, List<Credit> credits) {
+        requirePositive(total);
+        if (credits == null || credits.isEmpty()) {
+            throw new IllegalArgumentException("A split needs at least one recipient");
+        }
+        BigDecimal sum = BigDecimal.ZERO;
+        Set<Long> recipients = new HashSet<>();
+        for (Credit credit : credits) {
+            requirePositive(credit.amount());
+            if (credit.accountId().equals(fromAccountId) || !recipients.add(credit.accountId())) {
+                throw new IllegalArgumentException("Split recipients must be distinct and other than the payer");
+            }
+            sum = sum.add(credit.amount());
+        }
+        if (sum.compareTo(total) != 0) {
+            throw new IllegalArgumentException("Split parts add up to %s, not %s".formatted(sum, total));
+        }
+
+        Account payer = findAccountService.getById(fromAccountId);
+        List<SplitCredit> screened = new ArrayList<>(credits.size());
+        for (Credit credit : credits) {
+            screened.add(new SplitCredit(findAccountService.getById(credit.accountId()), credit.amount()));
+        }
+        screeningClient.screenSplit(total, payer, screened);
+
+        List<Long> ids = new ArrayList<>(recipients);
+        ids.add(fromAccountId);
+        lockRows(ids.toArray(Long[]::new));
+        Account from = loadFresh(fromAccountId);
+        debit(from, total);
+        published(from, total.negate());
+        for (Credit credit : credits) {
+            Account to = loadFresh(credit.accountId());
+            to.setBalance(to.getBalance().add(credit.amount()));
+            published(to, credit.amount());
+        }
+        countAfterCommit("split", total);
     }
 
     /**
