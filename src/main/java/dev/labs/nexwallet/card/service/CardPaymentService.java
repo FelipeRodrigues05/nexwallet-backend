@@ -44,7 +44,7 @@ public class CardPaymentService {
                     throw new InsufficientFundsException("Insufficient funds.");
                 }
                 accountFundsService.subtractFunds(account.getId(), data.amount());
-                createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, data.amount(), "DEBIT CARD PURCHASE"));
+                createTransactionService.record(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, data.amount(), "DEBIT CARD PURCHASE"));
             }
             case CREDIT -> {
                 if (card.getLimitAvailable().compareTo(data.amount()) < 0) {

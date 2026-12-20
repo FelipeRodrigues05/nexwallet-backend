@@ -58,6 +58,7 @@ class CreateSavingsBoxServiceTest {
         assertThat(result.getBalance()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(result.getName()).isEqualTo("Viagem");
         verify(accountFundsService, never()).subtractFunds(any(), any());
+        verify(createTransactionService, never()).record(any());
         verify(createTransactionService, never()).create(any());
     }
 
@@ -71,7 +72,8 @@ class CreateSavingsBoxServiceTest {
 
         assertThat(result.getBalance()).isEqualByComparingTo(new BigDecimal("200.00"));
         verify(accountFundsService).subtractFunds(1L, new BigDecimal("200.00"));
-        verify(createTransactionService).create(argThat(tx -> tx.type() == TransactionTypeEnum.DEBIT));
+        verify(createTransactionService).record(argThat(tx -> tx.type() == TransactionTypeEnum.DEBIT));
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test

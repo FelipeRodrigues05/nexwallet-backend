@@ -58,7 +58,8 @@ class ApplyInvestmentServiceTest {
         applyInvestmentService.apply(dto);
 
         verify(accountFundsService).transferFunds(1L, 2L, new BigDecimal("500.00"));
-        verify(createTransactionService, times(2)).create(any());
+        verify(createTransactionService, times(2)).record(any());
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test

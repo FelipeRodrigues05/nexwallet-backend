@@ -116,7 +116,7 @@ public class ApplyLoanService {
 
         accountFundsService.addFunds(account.getId(), dto.requestedAmount());
 
-        createTransactionService.create(new CreateTransactionDTO(
+        createTransactionService.record(new CreateTransactionDTO(
                 account,
                 TransactionTypeEnum.CREDIT,
                 dto.requestedAmount(),

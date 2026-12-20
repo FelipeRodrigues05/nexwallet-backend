@@ -62,7 +62,7 @@ public class PixDevolutionService {
 
         accountFundsService.transferFunds(originalReceiver.getId(), originalSender.getId(), devolution.getAmount());
 
-        createTransactionService.create(new CreateTransactionDTO(originalSender, TransactionTypeEnum.CREDIT, devolution.getAmount(), description));
+        createTransactionService.record(new CreateTransactionDTO(originalSender, TransactionTypeEnum.CREDIT, devolution.getAmount(), description));
 
         devolution.setStatus(PixDevolutionStatus.APPROVED);
         devolution.setReviewedAt(LocalDateTime.now());

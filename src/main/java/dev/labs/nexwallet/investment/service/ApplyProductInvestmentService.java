@@ -33,7 +33,7 @@ public class ApplyProductInvestmentService {
 
         accountFundsService.subtractFunds(dto.accountId(), dto.amount());
 
-        createTransactionService.create(new CreateTransactionDTO(
+        createTransactionService.record(new CreateTransactionDTO(
                 account,
                 TransactionTypeEnum.DEBIT,
                 dto.amount(),

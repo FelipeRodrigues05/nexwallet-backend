@@ -36,8 +36,8 @@ public class RedeemInvestmentService {
 
         accountFundsService.transferFunds(investmentAccount.getId(), checkingAccount.getId(), data.amount());
 
-        createTransactionService.create(new CreateTransactionDTO(investmentAccount, TransactionTypeEnum.DEBIT, data.amount(), "INVESTMENT REDEMPTION"));
-        createTransactionService.create(new CreateTransactionDTO(checkingAccount, TransactionTypeEnum.CREDIT, data.amount(), "FROM INVESTMENT ACCOUNT"));
+        createTransactionService.record(new CreateTransactionDTO(investmentAccount, TransactionTypeEnum.DEBIT, data.amount(), "INVESTMENT REDEMPTION"));
+        createTransactionService.record(new CreateTransactionDTO(checkingAccount, TransactionTypeEnum.CREDIT, data.amount(), "FROM INVESTMENT ACCOUNT"));
 
         log.info("Investment redeemed: userId={} amount={}", data.userId(), data.amount());
         return findAccountService.getById(investmentAccount.getId());

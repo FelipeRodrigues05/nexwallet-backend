@@ -24,7 +24,9 @@ import java.util.TreeSet;
  * happens is then published as {@code account.balance-changed}, which feeds that history.
  * A refusal does not mark a surrounding transaction rollback-only ({@code noRollbackFor}):
  * nothing was written yet, and the transaction-worker records the refusal and commits.
- * Callers that let the exception escape still roll back as usual.
+ * Callers that let the exception escape still roll back as usual. The same holds for
+ * {@link InsufficientFundsException} on {@link #transferFunds}: it is thrown after the
+ * lock but before either balance is changed, so a worker can record the failure.
  *
  * <p>Every change first locks the account rows with {@code SELECT ... FOR NO KEY UPDATE},
  * so concurrent callers (the api and the workers) queue on the row instead of
@@ -74,7 +76,7 @@ public class AccountFundsService {
     }
 
     /** Moves {@code amount} from one account to another in one transaction. */
-    @Transactional(noRollbackFor = ComplianceBlockedException.class)
+    @Transactional(noRollbackFor = {ComplianceBlockedException.class, InsufficientFundsException.class})
     public void transferFunds(Long fromAccountId, Long toAccountId, BigDecimal amount) {
         transferFunds(fromAccountId, toAccountId, amount, amount);
     }
@@ -83,7 +85,7 @@ public class AccountFundsService {
      * Debits {@code debitAmount} from one account and credits {@code creditAmount} to another
      * (they differ when a fee stays with the bank), atomically and in deadlock-safe lock order.
      */
-    @Transactional(noRollbackFor = ComplianceBlockedException.class)
+    @Transactional(noRollbackFor = {ComplianceBlockedException.class, InsufficientFundsException.class})
     public void transferFunds(Long fromAccountId, Long toAccountId, BigDecimal debitAmount, BigDecimal creditAmount) {
         requirePositive(debitAmount);
         requirePositive(creditAmount);

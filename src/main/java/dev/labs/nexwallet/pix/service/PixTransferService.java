@@ -62,8 +62,8 @@ public class PixTransferService {
         accountFundsService.transferFunds(fromAccount.getId(), toAccount.getId(), data.amount());
 
         String desc = data.description() != null ? data.description() : "PIX: " + data.pixKey();
-        createTransactionService.create(new CreateTransactionDTO(fromAccount, TransactionTypeEnum.DEBIT, data.amount(), desc));
-        createTransactionService.create(new CreateTransactionDTO(toAccount, TransactionTypeEnum.CREDIT, data.amount(), desc));
+        createTransactionService.record(new CreateTransactionDTO(fromAccount, TransactionTypeEnum.DEBIT, data.amount(), desc));
+        createTransactionService.record(new CreateTransactionDTO(toAccount, TransactionTypeEnum.CREDIT, data.amount(), desc));
 
         Transfer transfer = new Transfer();
         transfer.setFromAccount(fromAccount);

@@ -53,8 +53,8 @@ public class PayPixQrCodeService {
 
         accountFundsService.transferFunds(payerAccountId, receiverAccount.getId(), effectiveAmount);
 
-        createTransactionService.create(new CreateTransactionDTO(payerAccount, TransactionTypeEnum.DEBIT, effectiveAmount, description));
-        createTransactionService.create(new CreateTransactionDTO(receiverAccount, TransactionTypeEnum.CREDIT, effectiveAmount, description));
+        createTransactionService.record(new CreateTransactionDTO(payerAccount, TransactionTypeEnum.DEBIT, effectiveAmount, description));
+        createTransactionService.record(new CreateTransactionDTO(receiverAccount, TransactionTypeEnum.CREDIT, effectiveAmount, description));
 
         if (qrCode.getType() == PixQrCodeType.DYNAMIC) {
             qrCode.setActive(false);

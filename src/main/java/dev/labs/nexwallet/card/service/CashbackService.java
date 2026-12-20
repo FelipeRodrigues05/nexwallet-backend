@@ -60,7 +60,7 @@ public class CashbackService {
 
         accountFundsService.addFunds(card.getAccount().getId(), total);
 
-        createTransactionService.create(new CreateTransactionDTO(
+        createTransactionService.record(new CreateTransactionDTO(
                 card.getAccount(),
                 TransactionTypeEnum.CREDIT,
                 total,

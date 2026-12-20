@@ -54,7 +54,7 @@ public class ChargebackService {
 
         accountFundsService.addFunds(chargeback.getCard().getAccount().getId(), chargeback.getAmount());
 
-        createTransactionService.create(new CreateTransactionDTO(
+        createTransactionService.record(new CreateTransactionDTO(
                 chargeback.getCard().getAccount(),
                 TransactionTypeEnum.CREDIT,
                 chargeback.getAmount(),

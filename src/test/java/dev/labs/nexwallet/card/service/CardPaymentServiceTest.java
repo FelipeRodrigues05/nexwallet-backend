@@ -84,7 +84,8 @@ class CardPaymentServiceTest {
         cardPaymentService.processPayment(dto);
 
         verify(accountFundsService).subtractFunds(account.getId(), new BigDecimal("100.00"));
-        verify(createTransactionService).create(any());
+        verify(createTransactionService).record(any());
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test
