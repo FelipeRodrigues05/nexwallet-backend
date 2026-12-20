@@ -3,7 +3,8 @@
 Kustomize manifests for the current deployable: one image, three runtime roles
 (see [`docs/microservices-migration.md`](../docs/microservices-migration.md)), plus the
 **compliance-engine**, included from the sibling repository
-(`../compliance-engine/deploy/k8s/base`, which must be cloned next to this one). The bank
+`nex-compliance` (`../../nex-compliance/deploy/k8s/base` from this repository, cloned next to
+`nex-wallet`; `kind-up.sh` builds it from `COMPLIANCE_ENGINE_DIR` if it lives elsewhere). The bank
 refuses every money movement the engine does not approve, so the two always deploy together.
 
 ```

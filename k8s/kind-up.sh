@@ -9,7 +9,8 @@ CLUSTER="${KIND_CLUSTER:-nexwallet}"
 IMAGE=nexwallet-backend:dev
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 COMPLIANCE_IMAGE=compliance-engine:dev
-COMPLIANCE_ROOT="${COMPLIANCE_ENGINE_DIR:-$ROOT/../compliance-engine}"
+# Same default as docker-compose.yaml: ~/…/nex-kernel/nex-compliance next to nex-wallet.
+COMPLIANCE_ROOT="${COMPLIANCE_ENGINE_DIR:-$ROOT/../../nex-compliance}"
 
 if [ "${1:-}" = "--delete" ]; then
   kind delete cluster --name "$CLUSTER"
