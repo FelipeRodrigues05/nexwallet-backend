@@ -51,6 +51,7 @@ class AccountFundsServiceTest {
     @Mock private Query lockQuery;
     @Mock private ComplianceScreeningClient screeningClient;
     @Mock private AccountEventPublisher accountEventPublisher;
+    @Mock private dev.labs.nexwallet.common.observability.NexWalletMetrics metrics;
 
     @InjectMocks private AccountFundsService accountFundsService;
 
@@ -162,6 +163,8 @@ class AccountFundsServiceTest {
 
         assertThat(account.getBalance()).isEqualByComparingTo("900.00");
         assertThat(other.getBalance()).isEqualByComparingTo("198.00");
+        // Outside a transaction there is nothing to wait for: counted right away, by the debited amount.
+        verify(metrics).moneyMoved("transfer", new BigDecimal("100.00"));
     }
 
     @Test
@@ -173,6 +176,7 @@ class AccountFundsServiceTest {
 
         assertThat(other.getBalance()).isEqualByComparingTo("100.00");
         assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+        verify(metrics, never()).moneyMoved(anyString(), any());
     }
 
     @Test

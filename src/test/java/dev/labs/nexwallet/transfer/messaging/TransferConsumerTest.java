@@ -11,6 +11,7 @@ import dev.labs.nexwallet.common.exception.MovementUnderReviewException;
 import dev.labs.nexwallet.common.messaging.EventEnvelope;
 import dev.labs.nexwallet.common.messaging.EventTypes;
 import dev.labs.nexwallet.common.messaging.IdempotentConsumer;
+import dev.labs.nexwallet.common.observability.NexWalletMetrics;
 import dev.labs.nexwallet.transaction.dto.CreateTransactionDTO;
 import dev.labs.nexwallet.transaction.enums.TransactionTypeEnum;
 import dev.labs.nexwallet.transaction.service.CreateTransactionService;
@@ -55,6 +56,7 @@ class TransferConsumerTest {
     @Mock private CreateTransactionService createTransactionService;
     @Mock private TransferPublisher transferPublisher;
     @Mock private IdempotentConsumer idempotentConsumer;
+    @Mock private NexWalletMetrics metrics;
 
     @InjectMocks private TransferConsumer consumer;
 
@@ -94,6 +96,7 @@ class TransferConsumerTest {
                 .containsExactly(TransactionTypeEnum.DEBIT, TransactionTypeEnum.CREDIT);
         verify(createTransactionService, never()).create(any());
         verify(transferPublisher).publishResponse(10L);
+        verify(metrics).transferProcessed("completed");
     }
 
     @Test
@@ -130,6 +133,7 @@ class TransferConsumerTest {
         assertThat(transfer.getStatus()).isEqualTo(TransferStatusEnum.FAILED);
         verifyNoInteractions(createTransactionService);
         verify(transferPublisher, never()).publishResponse(anyLong());
+        verify(metrics).transferProcessed("insufficient_funds");
     }
 
     @Test

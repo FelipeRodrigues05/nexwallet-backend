@@ -14,5 +14,7 @@ data:
   DDL_AUTO: validate
   CORS_ALLOWED_ORIGINS: http://localhost:3000
   APP_ENVIRONMENT: k8s
+  # One JSON object per log line (ECS), with correlationId/eventId/consumer as fields.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
   # Size the heap from the container memory limit; restart instead of limping on OOM.
   JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC

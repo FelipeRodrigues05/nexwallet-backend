@@ -89,7 +89,7 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 - Aprovação com disbursamento automático
 - Pagamento de parcelas
 
-### Compliance (serviço separado: [`../compliance-engine`](../compliance-engine/README.md), em Go)
+### Compliance (serviço separado: [`nex-compliance`](../../nex-compliance/README.md), em Go)
 - **Toda movimentação de dinheiro passa pelo compliance antes de acontecer.** O
   `AccountFundsService` (único ponto que altera saldo) pede uma decisão ao
   compliance-engine via RabbitMQ (request/reply). O engine dá uma nota de risco de 0 a 100
@@ -105,11 +105,22 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 
 ### Auditoria e Observabilidade
 - Log de auditoria persistido em banco para todas as ações críticas
-- Spring Actuator com endpoints: `health`, `info`, `metrics`, `prometheus`
-- Prometheus configurado para scraping do `/actuator/prometheus`
-- Grafana com datasource Prometheus provisionado automaticamente
+- **Correlation id ponta a ponta**: toda request HTTP recebe um `X-Correlation-Id` (aceita o do
+  cliente ou gera um, e devolve na resposta). Ele vai para o MDC, para os eventos do outbox,
+  para os workers e para o compliance-engine, então um PIX pode ser seguido em todos os logs
+- **Logs em JSON** (ECS) no Docker e no k8s (`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`), com
+  `correlationId`, `eventId`, `eventType` e `consumer` como campos; em texto, localmente
+- **Métricas de negócio** (`common.observability`): total movimentado em R$ por tipo,
+  screenings do compliance por decisão e latência, desfecho de transferências e transações,
+  atraso de cada evento até ser processado, outbox publicado/falho, tempo mínimo por endpoint
+- **Backlog lido do banco**: transações e transferências `PENDING` há mais de 5 min, eventos
+  do outbox sem envio e a idade do mais antigo
+- Prometheus coleta a API, os dois workers, o compliance-engine e o RabbitMQ (plugin
+  `rabbitmq_prometheus`, métricas por fila), com regras de alerta em `prometheus/alerts.yml`
+- Grafana provisionado com o dashboard **NexWallet — visão operacional**: requests por
+  endpoint (taxa, p95, mínimo, máximo), dinheiro movimentado, compliance, filas (a mais
+  lenta, atraso, vazão, DLQs) e outbox
 - Health probes de liveness e readiness habilitados
-- Tags de métricas: `application` e `environment`
 
 ---
 
@@ -173,8 +184,8 @@ A API tem hot reload: o container verifica `src/` a cada 2 s (`DEV_POLL_SECONDS`
 recompila e reinicia o app via DevTools. Os workers rodam o jar empacotado; depois de
 mudar código deles, rode `docker compose up -d --build transaction-worker transfer-worker`.
 
-O `docker compose up` também sobe o **compliance-engine** (de `../compliance-engine`, que
-precisa estar clonado ao lado deste repositório), o banco dele e um gateway nginx na
+O `docker compose up` também sobe o **compliance-engine** (repositório `nex-compliance`, por
+padrão em `../../nex-compliance`; outro caminho via `COMPLIANCE_ENGINE_DIR`), o banco dele e um gateway nginx na
 porta 8000: `/kyc/*` e `/compliance/*` vão para o engine, o resto para a API. Os clientes
 continuam com uma única URL base.
 
@@ -188,6 +199,7 @@ continuam com uma única URL base.
 | Prometheus | http://localhost:9090 |
 | Grafana | http://localhost:3001 (admin/admin) |
 | RabbitMQ | http://localhost:15672 (guest/guest) |
+| Métricas do RabbitMQ | http://localhost:15692/metrics |
 | Mailpit | http://localhost:8025 |
 
 ### Kubernetes

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import dev.labs.nexwallet.common.observability.CorrelationId;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -42,7 +43,8 @@ public class OutboxPublisher {
                 eventType,
                 EventTypes.CURRENT_VERSION,
                 Instant.now(),
-                cause != null ? cause.correlationId() : eventId.toString(),
+                // Outside a consumer, join the HTTP request's flow when there is one.
+                cause != null ? cause.correlationId() : CorrelationId.currentOr(eventId.toString()),
                 cause != null ? cause.eventId().toString() : null,
                 objectMapper.valueToTree(payload));
 

@@ -8,6 +8,7 @@ import dev.labs.nexwallet.common.exception.TransferNotFoundException;
 import dev.labs.nexwallet.common.messaging.EventEnvelope;
 import dev.labs.nexwallet.common.messaging.EventTypes;
 import dev.labs.nexwallet.common.messaging.IdempotentConsumer;
+import dev.labs.nexwallet.common.observability.NexWalletMetrics;
 import dev.labs.nexwallet.transaction.dto.CreateTransactionDTO;
 import dev.labs.nexwallet.transaction.enums.TransactionTypeEnum;
 import dev.labs.nexwallet.transaction.service.CreateTransactionService;
@@ -46,6 +47,7 @@ public class TransferConsumer {
     private final CreateTransactionService createTransactionService;
     private final TransferPublisher transferPublisher;
     private final IdempotentConsumer idempotentConsumer;
+    private final NexWalletMetrics metrics;
 
     @RabbitListener(queues = RabbitMQConfig.TRANSFER_QUEUE)
     @Transactional
@@ -70,15 +72,18 @@ public class TransferConsumer {
             accountFundsService.transferFunds(fromId, toId, transfer.getAmount());
         } catch (ComplianceBlockedException blocked) {
             fail(transfer);
+            metrics.transferProcessed("blocked");
             log.warn("Transfer blocked by compliance: id={} screeningId={} score={} decision={}", transferId,
                     blocked.getDecision().screeningId(), blocked.getDecision().score(), blocked.getDecision().decision());
             return;
         } catch (InsufficientFundsException insufficient) {
             fail(transfer);
+            metrics.transferProcessed("insufficient_funds");
             log.warn("Transfer failed, insufficient funds at execution: id={} from={} amount={}",
                     transferId, fromId, transfer.getAmount());
             return;
         } catch (RuntimeException error) {
+            metrics.transferProcessed("error");
             log.error("Failed to process transfer id={}: {}", transferId, error.getMessage(), error);
             throw error;
         }
@@ -89,6 +94,7 @@ public class TransferConsumer {
                 transfer.getToAccount(), TransactionTypeEnum.CREDIT, transfer.getAmount(), transfer.getDescription()));
 
         transferPublisher.publishResponse(transferId);
+        metrics.transferProcessed("completed");
         log.info("Transfer processed: id={} from={} to={} amount={}", transferId, fromId, toId, transfer.getAmount());
     }
 
