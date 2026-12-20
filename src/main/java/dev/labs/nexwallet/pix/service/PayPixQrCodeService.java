@@ -1,15 +1,16 @@
 package dev.labs.nexwallet.pix.service;
 
+import dev.labs.nexwallet.split.enums.ChargeType;
+import dev.labs.nexwallet.split.service.SplitService;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.UUID;
+
 import dev.labs.nexwallet.account.model.Account;
-import dev.labs.nexwallet.account.service.AccountFundsService;
 import dev.labs.nexwallet.account.service.FindAccountService;
 import dev.labs.nexwallet.pix.enums.PixQrCodeType;
 import dev.labs.nexwallet.pix.model.PixKey;
 import dev.labs.nexwallet.pix.model.PixQrCode;
 import dev.labs.nexwallet.pix.repository.PixQrCodeRepository;
-import dev.labs.nexwallet.transaction.dto.CreateTransactionDTO;
-import dev.labs.nexwallet.transaction.enums.TransactionTypeEnum;
-import dev.labs.nexwallet.transaction.service.CreateTransactionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -22,11 +23,11 @@ public class PayPixQrCodeService {
 
     private final PixQrCodeRepository pixQrCodeRepository;
     private final FindAccountService findAccountService;
-    private final AccountFundsService accountFundsService;
-    private final CreateTransactionService createTransactionService;
+    private final SplitService splitService;
     private final FindPixKeyService findPixKeyService;
     private final PixLimitService pixLimitService;
 
+    @Transactional
     public BigDecimal pay(Long payerAccountId, String qrCodeId, BigDecimal openAmount) {
         PixQrCode qrCode = pixQrCodeRepository.findByIdAndActiveTrue(qrCodeId)
                 .orElseThrow(() -> new IllegalArgumentException("QR Code not found or expired"));
@@ -51,10 +52,9 @@ public class PayPixQrCodeService {
 
         String description = "PIX QR Code: " + qrCodeId;
 
-        accountFundsService.transferFunds(payerAccountId, receiverAccount.getId(), effectiveAmount);
-
-        createTransactionService.record(new CreateTransactionDTO(payerAccount, TransactionTypeEnum.DEBIT, effectiveAmount, description));
-        createTransactionService.record(new CreateTransactionDTO(receiverAccount, TransactionTypeEnum.CREDIT, effectiveAmount, description));
+        // A static code is paid many times: each payment gets its own reference.
+        splitService.collect(ChargeType.PIX_QRCODE, qrCodeId, "QR-" + UUID.randomUUID(), payerAccount,
+                receiverAccount, effectiveAmount, description, description);
 
         if (qrCode.getType() == PixQrCodeType.DYNAMIC) {
             qrCode.setActive(false);

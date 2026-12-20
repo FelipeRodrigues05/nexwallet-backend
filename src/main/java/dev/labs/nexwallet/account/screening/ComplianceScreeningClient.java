@@ -78,8 +78,24 @@ public class ComplianceScreeningClient {
         }
     }
 
+    /** One recipient of a split payment and the part of the amount it receives. */
+    public record SplitCredit(Account account, BigDecimal amount) {
+    }
+
     /** Screens money leaving {@code debit} (or null) and arriving at {@code credit} (or null). */
     public ScreeningDecision screen(BigDecimal amount, Account debit, Account credit) {
+        return screen(amount, debit, credit, List.of());
+    }
+
+    /**
+     * Screens a split payment as one movement: the payer on the whole amount, each recipient
+     * on its part. One decision, and one pre-approval if it is held, for the whole payment.
+     */
+    public ScreeningDecision screenSplit(BigDecimal amount, Account debit, List<SplitCredit> credits) {
+        return screen(amount, debit, null, credits);
+    }
+
+    private ScreeningDecision screen(BigDecimal amount, Account debit, Account credit, List<SplitCredit> credits) {
         if (!enabled) {
             metrics.screening("SKIPPED", Duration.ZERO);
             return ScreeningDecision.SKIPPED;
@@ -87,7 +103,7 @@ public class ComplianceScreeningClient {
         long started = System.nanoTime();
         ScreeningDecision decision;
         try {
-            decision = ask(amount, debit, credit);
+            decision = ask(amount, debit, credit, credits);
         } catch (ComplianceUnavailableException e) {
             metrics.screening("UNAVAILABLE", Duration.ofNanos(System.nanoTime() - started));
             throw e;
@@ -101,8 +117,8 @@ public class ComplianceScreeningClient {
         return check(decision);
     }
 
-    private ScreeningDecision ask(BigDecimal amount, Account debit, Account credit) {
-        EventEnvelope request = request(amount, debit, credit);
+    private ScreeningDecision ask(BigDecimal amount, Account debit, Account credit, List<SplitCredit> credits) {
+        EventEnvelope request = request(amount, debit, credit, credits);
         Message reply;
         try {
             reply = rpcTemplate.sendAndReceive("", RabbitMQConfig.COMPLIANCE_SCREENING_QUEUE, toMessage(request));
@@ -132,11 +148,18 @@ public class ComplianceScreeningClient {
         };
     }
 
-    private EventEnvelope request(BigDecimal amount, Account debit, Account credit) {
+    private EventEnvelope request(BigDecimal amount, Account debit, Account credit, List<SplitCredit> credits) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("amount", amount);
         payload.put("debit", party(debit));
         payload.put("credit", party(credit));
+        if (!credits.isEmpty()) {
+            payload.put("credits", credits.stream().map(c -> {
+                Map<String, Object> leg = party(c.account());
+                leg.put("amount", c.amount());
+                return leg;
+            }).toList());
+        }
         UUID preApprovalId = PreApprovalContext.current();
         if (preApprovalId != null) {
             // Releasing a held movement: consume exactly that case's approval.

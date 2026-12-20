@@ -48,7 +48,8 @@ public class NexWalletMetrics {
 
     /**
      * Money that changed hands, in BRL, once the database transaction commits.
-     * kind is credit (money in), debit (money out) or transfer (between two accounts).
+     * kind is credit (money in), debit (money out), transfer (between two accounts) or split
+     * (one payer, several recipients).
      */
     public void moneyMoved(String kind, BigDecimal amount) {
         registry.counter("nexwallet.money.moved", "kind", kind).increment(amount.doubleValue());

@@ -1,5 +1,9 @@
 package dev.labs.nexwallet.pix.service;
 
+import dev.labs.nexwallet.split.enums.ChargeType;
+import dev.labs.nexwallet.split.service.SplitService;
+import org.springframework.transaction.annotation.Transactional;
+
 import dev.labs.nexwallet.account.enums.AccountStatusEnum;
 import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.account.service.FindAccountService;
@@ -21,7 +25,9 @@ public class GeneratePixQrCodeService {
     private final PixQrCodeRepository pixQrCodeRepository;
     private final FindAccountService findAccountService;
     private final FindPixKeyService findPixKeyService;
+    private final SplitService splitService;
 
+    @Transactional
     public PixQrCode generate(CreatePixQrCodeDTO dto) {
         Account account = findAccountService.getById(dto.accountId());
 
@@ -56,7 +62,9 @@ public class GeneratePixQrCodeService {
         qrCode.setActive(true);
         qrCode.setExpiresAt(expiresAt);
 
-        return pixQrCodeRepository.save(qrCode);
+        PixQrCode saved = pixQrCodeRepository.save(qrCode);
+        splitService.saveRules(ChargeType.PIX_QRCODE, saved.getId(), dto.accountId(), dto.amount(), dto.splits());
+        return saved;
     }
 
     public void deactivate(String qrCodeId, Long accountId) {
