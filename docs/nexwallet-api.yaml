@@ -283,12 +283,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /user/update/{id}:
+  /user/update/{userId}:
     put:
       tags: [User]
       summary: Atualizar dados do usuário
       parameters:
-        - name: id
+        - name: userId
           in: path
           required: true
           schema: { type: integer, example: 1 }
@@ -480,12 +480,12 @@ paths:
 
   # ─── TRANSACTION ─────────────────────────────────────────────────────────────
 
-  /transaction/account/{id}:
+  /transaction/account/{accountId}:
     get:
       tags: [Transaction]
       summary: Listar transações da conta
       parameters:
-        - name: id
+        - name: accountId
           in: path
           required: true
           schema: { type: integer, example: 1 }

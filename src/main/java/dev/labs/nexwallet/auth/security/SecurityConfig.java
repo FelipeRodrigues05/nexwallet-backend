@@ -52,6 +52,9 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/webjars/**")
                         .permitAll()
+                        // Where sendError(401/403) forwards: it must not ask for a token
+                        // again, or every 403 would turn into a 401.
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/oauth/token", "/auth/login").permitAll()
                         // Clients are provisioned by the back-office, never by whoever asks:
                         // a client token acts on behalf of any customer.

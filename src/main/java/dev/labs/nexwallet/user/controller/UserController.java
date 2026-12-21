@@ -34,9 +34,10 @@ public class UserController {
         return ResponseEntity.ok(new UserResponseDTO(user));
     }
 
-    @PutMapping("/update/{id}")
-    public ResponseEntity<UserResponseDTO> updateUser(@Valid @RequestBody UpdateUserDTO body, @PathVariable Long id) {
-        User user = updateUserService.update(id, body);
+    // Named userId: OwnershipGuard lets a user update only themselves.
+    @PutMapping("/update/{userId}")
+    public ResponseEntity<UserResponseDTO> updateUser(@Valid @RequestBody UpdateUserDTO body, @PathVariable Long userId) {
+        User user = updateUserService.update(userId, body);
         return ResponseEntity.ok(new UserResponseDTO(user));
     }
 }
