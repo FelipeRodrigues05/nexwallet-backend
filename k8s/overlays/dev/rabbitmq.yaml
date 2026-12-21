@@ -1,4 +1,13 @@
 # Dev only. In production use a managed broker or the RabbitMQ Cluster Operator.
+# Same plugins as docker compose (docker/rabbitmq/enabled_plugins): rabbitmq_prometheus
+# serves per-queue metrics on 15692 for the Grafana dashboard.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rabbitmq-plugins
+data:
+  enabled_plugins: "[rabbitmq_management,rabbitmq_prometheus].\n"
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -32,6 +41,11 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: rabbitmq
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "15692"
+        # Per queue, the dead-letter queues included.
+        prometheus.io/path: /metrics/per-object
     spec:
       # Run everything as the image's rabbitmq user (999), exec probes included: a probe
       # running rabbitmq-diagnostics as root would create a root-owned .erlang.cookie in
@@ -48,6 +62,8 @@ spec:
               containerPort: 5672
             - name: management
               containerPort: 15672
+            - name: metrics
+              containerPort: 15692
           env:
             - name: RABBITMQ_DEFAULT_USER
               valueFrom:
@@ -73,6 +89,13 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/rabbitmq
+            - name: plugins
+              mountPath: /etc/rabbitmq/enabled_plugins
+              subPath: enabled_plugins
+      volumes:
+        - name: plugins
+          configMap:
+            name: rabbitmq-plugins
   volumeClaimTemplates:
     - metadata:
         name: data

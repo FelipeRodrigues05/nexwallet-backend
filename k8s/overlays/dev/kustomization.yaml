@@ -14,6 +14,8 @@ resources:
   # refuses every money movement it does not approve, so they are deployed together.
   - ../../../../../nex-compliance/deploy/k8s/base
   - compliance-postgres.yaml
+  # Prometheus and Grafana, with the same dashboard and alerts as docker compose.
+  - ../../../observability
 
 # Dev-only values, same as docker-compose.yaml. Never reuse them outside a local cluster.
 secretGenerator:
@@ -27,6 +29,10 @@ secretGenerator:
       - DEFAULT_CLIENT_SECRET=nexwallet-secret
       - ENCRYPTION_KEY=Nexwallet2025DevKeyABC!!!!!!!!!!
       - BACKOFFICE_CLIENT_SECRET=nexwallet-backoffice-secret
+  - name: grafana-admin
+    literals:
+      - username=admin
+      - password=admin
   - name: compliance-engine-secrets
     literals:
       - DB_PASSWORD=compliance
@@ -103,6 +109,28 @@ patches:
       - op: add
         path: /spec/ports/0/nodePort
         value: 30090
+
+  # Grafana and Prometheus from the host (kind-config.yaml maps 18300 and 18909).
+  - target:
+      kind: Service
+      name: grafana
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30300
+  - target:
+      kind: Service
+      name: prometheus
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30909
 
 images:
   - name: nexwallet-backend

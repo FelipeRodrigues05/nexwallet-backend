@@ -21,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -62,6 +63,8 @@ public class ComplianceReleaseService {
     private final TransactionTemplate newTransaction;
     private final Clock clock;
 
+    // Two constructors (the other takes a test clock): Spring must be told which one to use.
+    @Autowired
     public ComplianceReleaseService(IdempotentRequestStore store, ReleasableOperations operations,
                                     TransferRepository transferRepository, TransferPublisher transferPublisher,
                                     ObjectMapper objectMapper, NexWalletMetrics metrics,

@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Prometheus and Grafana for the kind cluster (included by k8s/overlays/dev), built from
+# the same files docker compose mounts: the dashboard, the datasource and the alert rules
+# live once, here. Production uses the cluster's own monitoring stack instead.
+resources:
+  - k8s/prometheus.yaml
+  - k8s/grafana.yaml
+
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml=prometheus/prometheus-k8s.yml
+  - name: prometheus-rules
+    files:
+      - prometheus/alerts.yml
+  - name: grafana-datasources
+    files:
+      - grafana/provisioning/datasources/prometheus.yml
+  - name: grafana-dashboards
+    files:
+      - grafana/provisioning/dashboards/dashboards.yml
+      - grafana/provisioning/dashboards/json/nexwallet.json
