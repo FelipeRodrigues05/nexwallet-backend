@@ -38,6 +38,11 @@ public class PayPixQrCodeService {
             throw new IllegalArgumentException("QR Code not found or expired");
         }
 
+        // Claimed before any money moves: of concurrent payments, only one gets the code.
+        if (qrCode.getType() == PixQrCodeType.DYNAMIC && pixQrCodeRepository.consume(qrCodeId) == 0) {
+            throw new IllegalArgumentException("QR Code was already used");
+        }
+
         BigDecimal effectiveAmount = qrCode.getAmount() != null ? qrCode.getAmount() : openAmount;
 
         if (effectiveAmount == null) {
@@ -55,11 +60,6 @@ public class PayPixQrCodeService {
         // A static code is paid many times: each payment gets its own reference.
         splitService.collect(ChargeType.PIX_QRCODE, qrCodeId, "QR-" + UUID.randomUUID(), payerAccount,
                 receiverAccount, effectiveAmount, description, description);
-
-        if (qrCode.getType() == PixQrCodeType.DYNAMIC) {
-            qrCode.setActive(false);
-            pixQrCodeRepository.save(qrCode);
-        }
 
         return effectiveAmount;
     }

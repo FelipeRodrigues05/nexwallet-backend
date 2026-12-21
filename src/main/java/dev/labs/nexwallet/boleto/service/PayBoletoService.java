@@ -27,7 +27,7 @@ public class PayBoletoService {
 
     @Transactional
     public Boleto pay(PayBoletoDTO dto) {
-        Boleto boleto = boletoRepository.findByBoletoCode(dto.boletoCode())
+        Boleto boleto = boletoRepository.lockByBoletoCode(dto.boletoCode())
                 .orElseThrow(() -> new IllegalArgumentException("Boleto not found"));
 
         if (boleto.getStatus() != BoletoStatus.PENDING) {

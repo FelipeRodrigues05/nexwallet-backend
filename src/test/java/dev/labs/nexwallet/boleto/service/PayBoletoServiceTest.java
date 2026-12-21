@@ -65,7 +65,7 @@ class PayBoletoServiceTest {
     void pay_shouldCollectThroughTheSplitServiceAndMarkPaid() {
         PayBoletoDTO dto = new PayBoletoDTO(1L, "TEST-CODE");
 
-        when(boletoRepository.findByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
+        when(boletoRepository.lockByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
         when(findAccountService.getById(1L)).thenReturn(payerAccount);
         when(findAccountService.getById(2L)).thenReturn(issuerAccount);
         when(boletoRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -82,7 +82,7 @@ class PayBoletoServiceTest {
         boleto.setStatus(BoletoStatus.PAID);
         PayBoletoDTO dto = new PayBoletoDTO(1L, "TEST-CODE");
 
-        when(boletoRepository.findByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
+        when(boletoRepository.lockByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
 
         assertThatThrownBy(() -> payBoletoService.pay(dto))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -94,7 +94,7 @@ class PayBoletoServiceTest {
         boleto.setDueDate(LocalDate.now().minusDays(1));
         PayBoletoDTO dto = new PayBoletoDTO(1L, "TEST-CODE");
 
-        when(boletoRepository.findByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
+        when(boletoRepository.lockByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
 
         assertThatThrownBy(() -> payBoletoService.pay(dto))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -107,7 +107,7 @@ class PayBoletoServiceTest {
         boleto.setAmount(new BigDecimal("500.00"));
         PayBoletoDTO dto = new PayBoletoDTO(1L, "TEST-CODE");
 
-        when(boletoRepository.findByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
+        when(boletoRepository.lockByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
         when(findAccountService.getById(1L)).thenReturn(payerAccount);
 
         assertThatThrownBy(() -> payBoletoService.pay(dto))
