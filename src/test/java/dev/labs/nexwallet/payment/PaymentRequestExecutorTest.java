@@ -170,10 +170,14 @@ class PaymentRequestExecutorTest {
     }
 
     @Test
-    void withoutAKeyOneIsGeneratedSoAHeldRequestCanBeFollowed() {
-        ResponseEntity<Object> response = executor.execute("TEST_OP", null, new Payload(1L, "10.00"));
-
-        assertThat(response.getHeaders().getFirst("Idempotency-Key")).matches("[0-9a-f-]{36}");
+    void aPaymentWithoutAKeyIsRefused() {
+        // A generated key would not protect a client retrying after a timeout.
+        assertThatThrownBy(() -> executor.execute("TEST_OP", null, new Payload(1L, "10.00")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Idempotency-Key");
+        assertThatThrownBy(() -> executor.execute("TEST_OP", " ", new Payload(1L, "10.00")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(executions).hasValue(0);
     }
 
     @Test

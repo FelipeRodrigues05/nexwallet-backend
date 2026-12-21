@@ -71,9 +71,11 @@ public class PaymentRequestExecutor {
     public <P> ResponseEntity<Object> execute(String operationName, String idempotencyKey, P payload) {
         ReleasableOperation<P> operation = operations.get(operationName);
         String clientId = currentClient();
-        String key = idempotencyKey == null || idempotencyKey.isBlank()
-                ? UUID.randomUUID().toString()
-                : requireValidKey(idempotencyKey);
+        // Required: without it, a client retrying after a timeout would pay a second time.
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("The " + HEADER + " header is required for payments");
+        }
+        String key = requireValidKey(idempotencyKey);
         String payloadJson = toJson(payload);
         String hash = sha256(payloadJson);
 

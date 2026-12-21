@@ -29,119 +29,37 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 
 ## Módulos e Funcionalidades
 
-### Autenticação e Segurança
-- OAuth 2.0 Client Credentials com JWT próprio (sem Keycloak)
-- Autenticação de usuários via e-mail/senha
-- 2FA via OTP de 6 dígitos enviado por e-mail (validade 5 min)
-- Dispositivos confiáveis com validade de 30 dias
-- Limites operacionais por usuário (PIX diário, TED, compra, saque)
+### Autenticação
 
-### Contas Bancárias
-- Abertura de conta corrente e poupança
-- Depósito e saque
-- Extrato com filtros avançados (tipo, categoria, período, status) com paginação
-- Categorização automática de transações (alimentação, transporte, investimento, etc.)
+Dois tipos de token, ambos `Authorization: Bearer <token>`:
 
-### Transferências
-- Transferências internas entre contas (processamento assíncrono via RabbitMQ)
-- Transferências agendadas (TRANSFER, PIX, BOLETO) com cron configurável
+| Token | Como obter | Quem representa | O que alcança |
+|---|---|---|---|
+| **Cliente final** | `POST /auth/login` com `{ "email", "password" }` | um usuário | só as próprias contas e dados |
+| **App (client)** | `POST /oauth/token` (OAuth 2.0 Client Credentials) | uma aplicação provisionada pelo banco (o backend do app, o back-office) | age em nome de qualquer cliente |
 
-### PIX
-- Registro e gestão de chaves PIX (CPF, CNPJ, e-mail, telefone, aleatória)
-- Transferência PIX com consulta ao DICT simulado
-- QR Code estático e dinâmico (payload EMV simulado)
-- PIX agendado com processamento automático
-- Devolução/estorno de PIX
-- PIX Saque e PIX Troco
-- Limites diários, por transação e noturnos (20h–6h)
-- Contatos favoritos com contagem de frequência
+**Token de app:**
+```http
+POST /oauth/token
+Authorization: Basic base64(client_id:client_secret)
+Content-Type: application/x-www-form-urlencoded
 
-### Cartões
-- Cartão de débito e crédito
-- Número e CVV armazenados criptografados (AES-256-ECB)
-- Fatura mensal com fechamento automático
-- Pagamento de fatura
-- Compra parcelada com Tabela Price
-- Cartão virtual com validade de 1 ano
-- Bloqueio e desbloqueio de cartão
-- Chargeback (contestação) com aprovação/rejeição
-- Cashback de 0,5% em compras no crédito
-- Solicitação de aumento de limite (auto-aprovação até 3× o limite atual)
+grant_type=client_credentials
+```
 
-### Boleto
-- Emissão com código de barras simulado (padrão FEBRABAN)
-- Pagamento com validação de vencimento
-- Expiração automática de boletos vencidos via cron
+**Criar clients:** só com o token do client de back-office (`nexwallet-backoffice`, criado pelo `ClientSeeder`). O secret é gerado pelo servidor e devolvido apenas na criação.
+```http
+POST /clients
+Authorization: Bearer <token do back-office>
+Content-Type: application/json
 
-### Split de pagamentos (boleto e QR code PIX)
-- Na emissão do boleto (`POST /boletos`) ou na geração do QR code, o campo opcional `splits` divide o valor entre até 10 contas: `[{"accountId": 7, "percentage": 10}, {"accountId": 9, "amount": 25.00}]`
-- O emissor é o recebedor principal e fica com o que sobra. Valores fixos são descontados primeiro, depois os percentuais (sobre o total, arredondados para baixo no centavo); os centavos do arredondamento ficam com o emissor
-- Validação: recebedores distintos, diferentes do emissor, contas correntes ativas, percentuais até 100% e soma que caiba no valor. Em QR code de valor aberto, os valores fixos são conferidos no pagamento
-- No pagamento, o pagador é debitado uma vez e todos os recebedores creditados numa única transação (`AccountFundsService.distributeFunds`), com uma única consulta ao compliance para o pagamento inteiro. Se ficar em revisão, o pagamento inteiro é retido e liberado depois da aprovação com a mesma `Idempotency-Key`
-- Cada parte vira um lançamento no extrato do recebedor e uma linha em `split_settlements`. `GET /splits/boleto/{id}` e `GET /splits/pix-qrcode/{id}` mostram as regras e o que cada pagamento distribuiu
-- **Estorno** (`POST /splits/refunds`, com `Idempotency-Key`): o emissor devolve parte ou todo o pagamento ao pagador (`{"paymentReference", "requesterAccountId", "amount", "reason"}`). A referência é o código do boleto ou a do pagamento do QR code, listada em `GET /splits/...`
-  - Cada recebedor devolve na proporção do que recebeu, arredondado para baixo; o emissor devolve o resto e absorve os centavos. Estornos parciais somam as mesmas proporções de um estorno total, e o total estornado nunca passa do pago
-  - O emissor é o responsável: se um recebedor não tem saldo para a parte dele (ou a conta não está ativa), o emissor paga essa parte, e o estorno registra quanto aquele recebedor ficou devendo ao emissor (`covered_amount`). Se nem o emissor tem saldo, nada se move
-  - O pagador recebe tudo numa única transação (`AccountFundsService.collectFunds`), com uma consulta ao compliance sobre o crédito dele; se ficar em revisão, o estorno é retido e liberado como os pagamentos
-  - `GET /splits/payments/{paymentReference}/refunds` lista os estornos de um pagamento e cada parte
+{ "clientId": "meu-app", "name": "Meu App" }
+```
 
-### Investimentos
-- Transferência entre conta corrente e conta investimento
-- Catálogo de produtos: CDB 120% CDI, CDB 100% CDI, LCI 95% CDI, LCA 90% CDI, Tesouro Selic 2027, Tesouro Prefixado 12,75% 2029
-- Aplicação e resgate em produtos do catálogo
-- Rendimento diário automático (taxa anual / 252 dias úteis)
-
-### Cofrinhos (Savings Box)
-- Criação com depósito inicial opcional
-- Depósito e resgate vinculados à conta corrente
-
-### Crédito Pessoal
-- Simulação de empréstimo com Tabela Price
-- Taxa de juros por score de crédito: 1,5% (≥800), 2,5% (≥600), 4,0% (≥400), 6,0% (<400)
-- Aprovação com disbursamento automático
-- Pagamento de parcelas
-
-### Compliance (serviço separado: [`nex-compliance`](../../nex-compliance/README.md), em Go)
-- **Toda movimentação de dinheiro passa pelo compliance antes de acontecer.** O
-  `AccountFundsService` (único ponto que altera saldo) pede uma decisão ao
-  compliance-engine via RabbitMQ (request/reply). O engine dá uma nota de risco de 0 a 100
-  a partir do histórico do cliente: 0–50 recusa (HTTP 403), 51–80 segura para revisão
-  manual, 81–100 aprova. Sem resposta em 2 s, recusa (HTTP 503): o banco falha fechado.
-- **Pagamento retido não precisa ser refeito.** PIX (`/pix/transfer`), pagamento de QR code
-  (`/pix/qrcode/{id}/pay`) e de boleto (`/boleto/pay`) aceitam o header `Idempotency-Key`.
-  Em revisão manual o banco guarda o pedido e responde **202** com a URL de status
-  (`GET /payments/requests/{key}`); quando o analista aprova, o próprio banco executa o
-  pagamento, apresentando o caso ao engine como `preApprovalId`. Reenviar com a mesma chave
-  devolve o mesmo resultado sem mover dinheiro de novo; a mesma chave com outro conteúdo dá 422.
-  Sem o header, o banco gera uma chave e a devolve na resposta.
-- Transferências pela fila (`/transfer`) retidas ficam `HELD_FOR_REVIEW` e voltam para a
-  fila quando aprovadas. Os demais fluxos (cartão, saques, agendamentos) seguem respondendo
-  409 em revisão.
-- KYC com validação matemática de CPF e CNPJ, AML (limiar COAF de R$10.000) e score de
-  crédito agora são servidos pelo engine, nas mesmas rotas `/kyc/...`.
-- As decisões do compliance chegam ao banco como eventos e são gravadas no log de auditoria.
-
-### Open Finance
-- Modelo de consentimento (criar, autorizar, revogar)
-
-### Auditoria e Observabilidade
-- Log de auditoria persistido em banco para todas as ações críticas
-- **Correlation id ponta a ponta**: toda request HTTP recebe um `X-Correlation-Id` (aceita o do
-  cliente ou gera um, e devolve na resposta). Ele vai para o MDC, para os eventos do outbox,
-  para os workers e para o compliance-engine, então um PIX pode ser seguido em todos os logs
-- **Logs em JSON** (ECS) no Docker e no k8s (`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`), com
-  `correlationId`, `eventId`, `eventType` e `consumer` como campos; em texto, localmente
-- **Métricas de negócio** (`common.observability`): total movimentado em R$ por tipo,
-  screenings do compliance por decisão e latência, desfecho de transferências e transações,
-  atraso de cada evento até ser processado, outbox publicado/falho, tempo mínimo por endpoint
-- **Backlog lido do banco**: transações e transferências `PENDING` há mais de 5 min, eventos
-  do outbox sem envio e a idade do mais antigo
-- Prometheus coleta a API, os dois workers, o compliance-engine e o RabbitMQ (plugin
-  `rabbitmq_prometheus`, métricas por fila), com regras de alerta em `observability/prometheus/alerts.yml`
-- Grafana provisionado com o dashboard **NexWallet — visão operacional**: requests por
-  endpoint (taxa, p95, mínimo, máximo), dinheiro movimentado, compliance, filas (a mais
-  lenta, atraso, vazão, DLQs) e outbox
-- Health probes de liveness e readiness habilitados
+**Regras de acesso:**
+- Com token de cliente final, os ids de conta e usuário enviados no caminho, na query ou no corpo (`accountId`, `fromAccountId`, `payerAccountId`, `issuerAccountId`, `requesterAccountId`, `userId`...) precisam ser dele, senão a resposta é 403. Rotas cujo recurso ainda não tem dono verificável (cartões, faturas, cofrinhos...) recusam esse token por padrão (`OwnershipGuard`).
+- Aprovar ou rejeitar chargeback e creditar cashback são exclusivos do back-office.
+- Pagamentos (PIX, boleto, QR code, estorno de split) exigem o header `Idempotency-Key`.
 
 ---
 
