@@ -23,8 +23,35 @@ public class CreateTransactionService {
     private final TransactionPublisher transactionPublisher;
     private final TransactionCategorizationService transactionCategorizationService;
 
+    /**
+     * Queues a movement for the transaction-worker, which applies it to the balance.
+     * Use it only when the balance has NOT been changed yet; after
+     * {@code AccountFundsService} has moved the money, use {@link #record} instead.
+     */
     @Transactional
     public void create(CreateTransactionDTO data) {
+        Transaction transaction = newTransaction(data, TransactionStatusEnum.PENDING);
+        transactionRepository.save(transaction);
+        transactionPublisher.publish(transaction.getId());
+
+        log.debug("Transaction queued: id={} type={} amount={}", transaction.getId(), data.type(), data.amount());
+    }
+
+    /**
+     * Records, as COMPLETED, a movement the caller has already applied to the balance
+     * through {@code AccountFundsService}. Nothing is queued: the worker would apply it again.
+     */
+    @Transactional
+    public Transaction record(CreateTransactionDTO data) {
+        Transaction transaction = newTransaction(data, TransactionStatusEnum.COMPLETED);
+        transaction.setExecutedAt(transaction.getCreatedAt());
+        Transaction saved = transactionRepository.save(transaction);
+
+        log.debug("Transaction recorded: id={} type={} amount={}", saved.getId(), data.type(), data.amount());
+        return saved;
+    }
+
+    private Transaction newTransaction(CreateTransactionDTO data, TransactionStatusEnum status) {
         Transaction transaction = new Transaction();
         transaction.setAccount(data.account());
         transaction.setType(data.type());
@@ -32,11 +59,7 @@ public class CreateTransactionService {
         transaction.setDescription(data.description() != null ? data.description() : "");
         transaction.setCategory(transactionCategorizationService.categorize(data.description()));
         transaction.setCreatedAt(LocalDateTime.now());
-        transaction.setStatus(TransactionStatusEnum.PENDING);
-
-        transactionRepository.save(transaction);
-        transactionPublisher.publish(transaction.getId());
-
-        log.debug("Transaction queued: id={} type={} amount={}", transaction.getId(), data.type(), data.amount());
+        transaction.setStatus(status);
+        return transaction;
     }
 }

@@ -1,0 +1,4 @@
+app:
+  jwt:
+    secret: test-secret-key-for-unit-tests-only
+    expiration-seconds: 3600

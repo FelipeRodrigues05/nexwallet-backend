@@ -29,6 +29,7 @@ class EmitBoletoServiceTest {
     @Mock private BoletoRepository boletoRepository;
     @Mock private FindAccountService findAccountService;
     @Mock private BoletoCodeGenerator boletoCodeGenerator;
+    @Mock private dev.labs.nexwallet.split.service.SplitService splitService;
 
     @InjectMocks private EmitBoletoService emitBoletoService;
 
@@ -48,12 +49,18 @@ class EmitBoletoServiceTest {
 
         when(findAccountService.getById(1L)).thenReturn(account);
         when(boletoCodeGenerator.generate(any(), any())).thenReturn(generatedCode);
-        when(boletoRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(boletoRepository.save(any())).thenAnswer(invocation -> {
+            Boleto saved = invocation.getArgument(0);
+            saved.setId(42L);
+            return saved;
+        });
 
         Boleto result = emitBoletoService.emit(dto);
 
         assertThat(result.getStatus()).isEqualTo(BoletoStatus.PENDING);
         assertThat(result.getBoletoCode()).isEqualTo(generatedCode);
+        org.mockito.Mockito.verify(splitService).saveRules(dev.labs.nexwallet.split.enums.ChargeType.BOLETO, "42", 1L,
+                new BigDecimal("100.00"), null);
     }
 
     @Test

@@ -40,7 +40,7 @@ public class PixSaqueService {
 
         accountFundsService.transferFunds(dto.accountId(), dto.merchantAccountId(), totalAmount, merchantReceiveAmount);
 
-        createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, totalAmount, description));
+        createTransactionService.record(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, totalAmount, description));
 
         PixSaque pixSaque = new PixSaque();
         pixSaque.setAccount(account);

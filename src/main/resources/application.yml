@@ -1,0 +1,200 @@
+spring:
+  application:
+    name: nexwallet-${nexwallet.runtime.role:api}
+
+  # PostgreSQL
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/nexwallet}
+    username: ${DB_USERNAME:docker}
+    password: ${DB_PASSWORD:password}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: ${DDL_AUTO:validate}
+    # Hibernate detects the PostgreSQL dialect from the connection.
+    # Don't hold a DB connection for the whole HTTP request; entity graphs needed by a
+    # response are loaded inside the service transaction instead.
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  # Flyway
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    locations: classpath:db/migration
+
+  # RabbitMQ
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    # A failing message must not be requeued forever (that loops at full CPU).
+    # Retry a few times in the listener, then reject without requeue so the queue's
+    # x-dead-letter routing moves it to the matching *.dlq queue.
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: ${RABBITMQ_RETRY_MAX_ATTEMPTS:3}
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+        prefetch: ${RABBITMQ_PREFETCH:20}
+    # Publisher confirms and returns: the outbox relay marks an event sent only when the
+    # broker acked it and did not return it as unroutable (mandatory); otherwise it retries.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+  # Kubernetes stops sending traffic first (readiness), then lets in-flight requests finish.
+  lifecycle:
+    timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:20s}
+
+  # Mailing
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+
+  # Spring DevTools
+  devtools:
+    restart:
+      enabled: true
+    livereload:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8000}
+  shutdown: graceful
+
+# Runtime process boundary. Supported roles are api, transaction-worker and
+# transfer-worker. The default preserves local `spring-boot:run` behaviour.
+nexwallet:
+  runtime:
+    role: ${NEXWALLET_RUNTIME_ROLE:api}
+
+# Spring Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  metrics:
+    # Prometheus metrics tags
+    tags:
+      application: ${spring.application.name}
+      environment: ${APP_ENVIRONMENT:local}
+    distribution:
+      percentiles-histogram:
+        # Latency histograms, so Grafana can compute p95/p99 across replicas.
+        "[http.server.requests]": true
+        # RabbitMQ listener processing time per queue (Spring AMQP), for the slowest-queue panels.
+        "[spring.rabbitmq.listener]": true
+
+info:
+  app:
+    name: nexwallet
+    version: 1.0.0
+    description: Banking system with RabbitMQ integration
+
+# Logging. Every line carries the flow's correlation id (CorrelationIdFilter for HTTP,
+# IdempotentConsumer for events). Set LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs (Docker, k8s)
+# for one JSON object per line, with the MDC (correlationId, eventId, consumer) as fields.
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "
+
+# Swagger/OpenAPI
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui
+    operationsSorter: method
+
+app:
+  # Transactional outbox (common.messaging.OutboxRelay)
+  outbox:
+    relay:
+      enabled: ${OUTBOX_RELAY_ENABLED:true}
+      batch-size: ${OUTBOX_RELAY_BATCH_SIZE:100}
+      poll-interval: ${OUTBOX_RELAY_POLL_INTERVAL:500ms}
+      max-backoff: 30s
+      confirm-timeout: 5s
+    # Sent outbox rows and processed-event ids are kept this long. Must be longer than any
+    # redelivery window, or a very late duplicate would be processed again.
+    retention-days: ${OUTBOX_RETENTION_DAYS:7}
+
+  # Compliance screening: every balance change is approved (score 81-100), held for manual
+  # review (51-80) or rejected (0-50) by the compliance-engine over RabbitMQ request/reply.
+  # Fail closed: no answer within the timeout means the movement is refused (HTTP 503).
+  # Turning screening off lets money move unchecked; use it only for local experiments.
+  compliance:
+    screening:
+      enabled: ${COMPLIANCE_SCREENING_ENABLED:true}
+      timeout: ${COMPLIANCE_SCREENING_TIMEOUT:2s}
+
+  metrics:
+    backlog:
+      # BacklogMetrics: a transaction or transfer PENDING for longer than this counts as stale.
+      stale-after: ${BACKLOG_STALE_AFTER:5m}
+
+  jwt:
+    secret: ${JWT_SECRET:nexwallet-super-secret-key-change-in-production}
+    expiration-seconds: ${JWT_EXPIRATION_SECONDS:3600}
+
+  client:
+    # Default seeded client
+    default:
+      id: ${DEFAULT_CLIENT_ID:nexwallet-app}
+      name: ${DEFAULT_CLIENT_NAME:NexWallet App}
+      secret: ${DEFAULT_CLIENT_SECRET:}
+    # Compliance back-office client (allow-listed by the compliance-engine's ANALYST_CLIENT_IDS).
+    backoffice:
+      id: ${BACKOFFICE_CLIENT_ID:nexwallet-backoffice}
+      secret: ${BACKOFFICE_CLIENT_SECRET:}
+
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+  investment:
+    scheduler:
+      # Default: every day at midnight
+      cron: "${INVESTMENT_CRON:0 0 0 * * *}"
+
+  card:
+    credit:
+      default-limit: ${CARD_CREDIT_DEFAULT_LIMIT:1000}
+    bill:
+      close:
+        # Default: 1st of every month at midnight
+        cron: "${CARD_BILL_CLOSE_CRON:0 0 0 1 * *}"
+
+  security:
+    encryption-key: "${ENCRYPTION_KEY:Nexwallet2025DevKeyABC!!!!!!!!!!}"
+
+  boleto:
+    expire:
+      # Overdue boleto expiration, default: every day at 1am
+      cron: "${BOLETO_EXPIRE_CRON:0 0 1 * * *}"
+
+  scheduling:
+    # Scheduled payments, default: every day at 8am
+    cron: "${SCHEDULING_CRON:0 0 8 * * *}"

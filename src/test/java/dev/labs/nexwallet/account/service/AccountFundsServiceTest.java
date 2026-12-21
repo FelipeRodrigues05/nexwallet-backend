@@ -51,6 +51,7 @@ class AccountFundsServiceTest {
     @Mock private Query lockQuery;
     @Mock private ComplianceScreeningClient screeningClient;
     @Mock private AccountEventPublisher accountEventPublisher;
+    @Mock private dev.labs.nexwallet.common.observability.NexWalletMetrics metrics;
 
     @InjectMocks private AccountFundsService accountFundsService;
 
@@ -162,6 +163,8 @@ class AccountFundsServiceTest {
 
         assertThat(account.getBalance()).isEqualByComparingTo("900.00");
         assertThat(other.getBalance()).isEqualByComparingTo("198.00");
+        // Outside a transaction there is nothing to wait for: counted right away, by the debited amount.
+        verify(metrics).moneyMoved("transfer", new BigDecimal("100.00"));
     }
 
     @Test
@@ -173,6 +176,7 @@ class AccountFundsServiceTest {
 
         assertThat(other.getBalance()).isEqualByComparingTo("100.00");
         assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+        verify(metrics, never()).moneyMoved(anyString(), any());
     }
 
     @Test
@@ -256,5 +260,163 @@ class AccountFundsServiceTest {
         order.verify(entityManager).flush();
         order.verify(accountEventPublisher).balanceChanged(account, new BigDecimal("-100.00"));
         order.verify(accountEventPublisher).balanceChanged(other, new BigDecimal("98.00"));
+    }
+
+    // ─── Split payments ──────────────────────────────────────────────────────────
+
+    private static AccountFundsService.Credit credit(long account, String amount) {
+        return new AccountFundsService.Credit(account, new BigDecimal(amount));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void distributeFunds_screensOnceAndMovesEveryPartUnderOneLock() {
+        Account third = account(3L, "0.00");
+        when(findAccountService.getById(3L)).thenReturn(third);
+        givenLockedRows(1L, 2L, 3L);
+
+        accountFundsService.distributeFunds(1L, new BigDecimal("100.00"), List.of(credit(3L, "70.00"), credit(2L, "30.00")));
+
+        ArgumentCaptor<List<ComplianceScreeningClient.SplitCredit>> screened = ArgumentCaptor.forClass(List.class);
+        verify(screeningClient).screenSplit(eq(new BigDecimal("100.00")), eq(account), screened.capture());
+        assertThat(screened.getValue()).extracting(c -> c.account().getId(), ComplianceScreeningClient.SplitCredit::amount)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(3L, new BigDecimal("70.00")),
+                        org.assertj.core.groups.Tuple.tuple(2L, new BigDecimal("30.00")));
+        verify(screeningClient, never()).screen(any(), any(), any());
+
+        verify(lockQuery).getResultList();
+        ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.forClass(Collection.class);
+        verify(lockQuery).setParameter(eq("ids"), ids.capture());
+        assertThat(ids.getValue()).containsExactly(1L, 2L, 3L);
+
+        assertThat(account.getBalance()).isEqualByComparingTo("900.00");
+        assertThat(other.getBalance()).isEqualByComparingTo("130.00");
+        assertThat(third.getBalance()).isEqualByComparingTo("70.00");
+        verify(metrics).moneyMoved("split", new BigDecimal("100.00"));
+    }
+
+    @Test
+    void distributeFunds_changesNothingWhenThePayerCannotCoverTheTotal() {
+        Account third = account(3L, "0.00");
+        when(findAccountService.getById(3L)).thenReturn(third);
+        givenLockedRows(1L, 2L, 3L);
+
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("1500.00"),
+                List.of(credit(2L, "1000.00"), credit(3L, "500.00"))))
+                .isInstanceOf(InsufficientFundsException.class);
+
+        assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+        assertThat(other.getBalance()).isEqualByComparingTo("100.00");
+        assertThat(third.getBalance()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void distributeFunds_locksNothingWhenTheSplitIsHeldForReview() {
+        when(findAccountService.getById(3L)).thenReturn(account(3L, "0.00"));
+        when(screeningClient.screenSplit(any(), any(), any()))
+                .thenThrow(new MovementUnderReviewException(decision(60, "REVIEW")));
+
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("100.00"),
+                List.of(credit(2L, "60.00"), credit(3L, "40.00"))))
+                .isInstanceOf(MovementUnderReviewException.class);
+        verify(lockQuery, never()).getResultList();
+        assertThat(account.getBalance()).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void distributeFunds_refusesPartsThatDoNotAddUpToTheTotal() {
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("100.00"), List.of(credit(2L, "99.99"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(screeningClient);
+    }
+
+    @Test
+    void distributeFunds_refusesThePayerOrARepeatedRecipient() {
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("10.00"),
+                List.of(credit(1L, "5.00"), credit(2L, "5.00"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> accountFundsService.distributeFunds(1L, new BigDecimal("10.00"),
+                List.of(credit(2L, "5.00"), credit(2L, "5.00"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(screeningClient);
+    }
+
+    // ─── Split refunds ───────────────────────────────────────────────────────────
+
+    private static AccountFundsService.Share share(long account, String amount) {
+        return new AccountFundsService.Share(account, new BigDecimal(amount));
+    }
+
+    @Test
+    void collectFunds_takesEachShareAndCreditsTheTotal() {
+        Account payer = account(9L, "0.00");
+        Account partner = account(3L, "50.00");
+        when(findAccountService.getById(9L)).thenReturn(payer);
+        when(findAccountService.getById(3L)).thenReturn(partner);
+        givenLockedRows(1L, 3L, 9L);
+
+        List<AccountFundsService.Collected> collected = accountFundsService.collectFunds(9L, 1L,
+                List.of(share(3L, "20.00"), share(1L, "80.00")));
+
+        assertThat(partner.getBalance()).isEqualByComparingTo("30.00");
+        assertThat(account.getBalance()).isEqualByComparingTo("920.00");
+        assertThat(payer.getBalance()).isEqualByComparingTo("100.00");
+        assertThat(collected).containsExactly(
+                new AccountFundsService.Collected(3L, new BigDecimal("20.00"), new BigDecimal("20.00"), BigDecimal.ZERO),
+                new AccountFundsService.Collected(1L, new BigDecimal("80.00"), new BigDecimal("80.00"), BigDecimal.ZERO));
+        verify(screeningClient).screen(new BigDecimal("100.00"), null, payer);
+        verify(metrics).moneyMoved("refund", new BigDecimal("100.00"));
+    }
+
+    @Test
+    void collectFunds_theGuarantorPaysTheShareOfARecipientWithoutFunds() {
+        Account payer = account(9L, "0.00");
+        Account broke = account(3L, "5.00");
+        Account closed = account(4L, "500.00");
+        closed.setStatus(AccountStatusEnum.CLOSED);
+        when(findAccountService.getById(9L)).thenReturn(payer);
+        when(findAccountService.getById(3L)).thenReturn(broke);
+        when(findAccountService.getById(4L)).thenReturn(closed);
+        givenLockedRows(1L, 3L, 4L, 9L);
+
+        List<AccountFundsService.Collected> collected = accountFundsService.collectFunds(9L, 1L,
+                List.of(share(3L, "20.00"), share(4L, "30.00"), share(1L, "50.00")));
+
+        assertThat(broke.getBalance()).isEqualByComparingTo("5.00");
+        assertThat(closed.getBalance()).isEqualByComparingTo("500.00");
+        assertThat(account.getBalance()).isEqualByComparingTo("900.00");
+        assertThat(payer.getBalance()).isEqualByComparingTo("100.00");
+        assertThat(collected).containsExactly(
+                new AccountFundsService.Collected(3L, new BigDecimal("20.00"), BigDecimal.ZERO, new BigDecimal("20.00")),
+                new AccountFundsService.Collected(4L, new BigDecimal("30.00"), BigDecimal.ZERO, new BigDecimal("30.00")),
+                new AccountFundsService.Collected(1L, new BigDecimal("50.00"), new BigDecimal("100.00"), BigDecimal.ZERO));
+    }
+
+    @Test
+    void collectFunds_changesNothingWhenTheGuarantorCannotCoverIt() {
+        Account payer = account(9L, "0.00");
+        Account broke = account(3L, "0.00");
+        Account partner = account(4L, "100.00");
+        account.setBalance(new BigDecimal("10.00"));
+        when(findAccountService.getById(9L)).thenReturn(payer);
+        when(findAccountService.getById(3L)).thenReturn(broke);
+        when(findAccountService.getById(4L)).thenReturn(partner);
+        givenLockedRows(1L, 3L, 4L, 9L);
+
+        assertThatThrownBy(() -> accountFundsService.collectFunds(9L, 1L,
+                List.of(share(4L, "30.00"), share(3L, "20.00"))))
+                .isInstanceOf(InsufficientFundsException.class);
+
+        assertThat(partner.getBalance()).isEqualByComparingTo("100.00");
+        assertThat(account.getBalance()).isEqualByComparingTo("10.00");
+        assertThat(payer.getBalance()).isEqualByComparingTo("0.00");
+        verify(accountEventPublisher, never()).balanceChanged(any(), any());
+    }
+
+    @Test
+    void collectFunds_refusesTheDestinationAmongTheShares() {
+        assertThatThrownBy(() -> accountFundsService.collectFunds(2L, 1L, List.of(share(2L, "10.00"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(screeningClient);
     }
 }

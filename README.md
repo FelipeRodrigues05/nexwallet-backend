@@ -29,87 +29,37 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 
 ## Módulos e Funcionalidades
 
-### Autenticação e Segurança
-- OAuth 2.0 Client Credentials com JWT próprio (sem Keycloak)
-- Autenticação de usuários via e-mail/senha
-- 2FA via OTP de 6 dígitos enviado por e-mail (validade 5 min)
-- Dispositivos confiáveis com validade de 30 dias
-- Limites operacionais por usuário (PIX diário, TED, compra, saque)
+### Autenticação
 
-### Contas Bancárias
-- Abertura de conta corrente e poupança
-- Depósito e saque
-- Extrato com filtros avançados (tipo, categoria, período, status) com paginação
-- Categorização automática de transações (alimentação, transporte, investimento, etc.)
+Dois tipos de token, ambos `Authorization: Bearer <token>`:
 
-### Transferências
-- Transferências internas entre contas (processamento assíncrono via RabbitMQ)
-- Transferências agendadas (TRANSFER, PIX, BOLETO) com cron configurável
+| Token | Como obter | Quem representa | O que alcança |
+|---|---|---|---|
+| **Cliente final** | `POST /auth/login` com `{ "email", "password" }` | um usuário | só as próprias contas e dados |
+| **App (client)** | `POST /oauth/token` (OAuth 2.0 Client Credentials) | uma aplicação provisionada pelo banco (o backend do app, o back-office) | age em nome de qualquer cliente |
 
-### PIX
-- Registro e gestão de chaves PIX (CPF, CNPJ, e-mail, telefone, aleatória)
-- Transferência PIX com consulta ao DICT simulado
-- QR Code estático e dinâmico (payload EMV simulado)
-- PIX agendado com processamento automático
-- Devolução/estorno de PIX
-- PIX Saque e PIX Troco
-- Limites diários, por transação e noturnos (20h–6h)
-- Contatos favoritos com contagem de frequência
+**Token de app:**
+```http
+POST /oauth/token
+Authorization: Basic base64(client_id:client_secret)
+Content-Type: application/x-www-form-urlencoded
 
-### Cartões
-- Cartão de débito e crédito
-- Número e CVV armazenados criptografados (AES-256-ECB)
-- Fatura mensal com fechamento automático
-- Pagamento de fatura
-- Compra parcelada com Tabela Price
-- Cartão virtual com validade de 1 ano
-- Bloqueio e desbloqueio de cartão
-- Chargeback (contestação) com aprovação/rejeição
-- Cashback de 0,5% em compras no crédito
-- Solicitação de aumento de limite (auto-aprovação até 3× o limite atual)
+grant_type=client_credentials
+```
 
-### Boleto
-- Emissão com código de barras simulado (padrão FEBRABAN)
-- Pagamento com validação de vencimento
-- Expiração automática de boletos vencidos via cron
+**Criar clients:** só com o token do client de back-office (`nexwallet-backoffice`, criado pelo `ClientSeeder`). O secret é gerado pelo servidor e devolvido apenas na criação.
+```http
+POST /clients
+Authorization: Bearer <token do back-office>
+Content-Type: application/json
 
-### Investimentos
-- Transferência entre conta corrente e conta investimento
-- Catálogo de produtos: CDB 120% CDI, CDB 100% CDI, LCI 95% CDI, LCA 90% CDI, Tesouro Selic 2027, Tesouro Prefixado 12,75% 2029
-- Aplicação e resgate em produtos do catálogo
-- Rendimento diário automático (taxa anual / 252 dias úteis)
+{ "clientId": "meu-app", "name": "Meu App" }
+```
 
-### Cofrinhos (Savings Box)
-- Criação com depósito inicial opcional
-- Depósito e resgate vinculados à conta corrente
-
-### Crédito Pessoal
-- Simulação de empréstimo com Tabela Price
-- Taxa de juros por score de crédito: 1,5% (≥800), 2,5% (≥600), 4,0% (≥400), 6,0% (<400)
-- Aprovação com disbursamento automático
-- Pagamento de parcelas
-
-### Compliance (serviço separado: [`../compliance-engine`](../compliance-engine/README.md), em Go)
-- **Toda movimentação de dinheiro passa pelo compliance antes de acontecer.** O
-  `AccountFundsService` (único ponto que altera saldo) pede uma decisão ao
-  compliance-engine via RabbitMQ (request/reply). O engine dá uma nota de risco de 0 a 100
-  a partir do histórico do cliente: 0–50 recusa (HTTP 403), 51–80 segura para revisão
-  manual (HTTP 409; aprovada pelo analista, a nova tentativa passa), 81–100 aprova.
-  Sem resposta em 2 s, recusa (HTTP 503): o banco falha fechado.
-- KYC com validação matemática de CPF e CNPJ, AML (limiar COAF de R$10.000) e score de
-  crédito agora são servidos pelo engine, nas mesmas rotas `/kyc/...`.
-- As decisões do compliance chegam ao banco como eventos e são gravadas no log de auditoria.
-
-### Open Finance
-- Modelo de consentimento (criar, autorizar, revogar)
-
-### Auditoria e Observabilidade
-- Log de auditoria persistido em banco para todas as ações críticas
-- Spring Actuator com endpoints: `health`, `info`, `metrics`, `prometheus`
-- Prometheus configurado para scraping do `/actuator/prometheus`
-- Grafana com datasource Prometheus provisionado automaticamente
-- Health probes de liveness e readiness habilitados
-- Tags de métricas: `application` e `environment`
+**Regras de acesso:**
+- Com token de cliente final, os ids de conta e usuário enviados no caminho, na query ou no corpo (`accountId`, `fromAccountId`, `payerAccountId`, `issuerAccountId`, `requesterAccountId`, `userId`...) precisam ser dele, senão a resposta é 403. Rotas cujo recurso ainda não tem dono verificável (cartões, faturas, cofrinhos...) recusam esse token por padrão (`OwnershipGuard`).
+- Aprovar ou rejeitar chargeback e creditar cashback são exclusivos do back-office.
+- Pagamentos (PIX, boleto, QR code, estorno de split) exigem o header `Idempotency-Key`.
 
 ---
 
@@ -151,6 +101,10 @@ As migrações são gerenciadas pelo **Flyway**:
 | V2 | `V2__new_features.sql` | Novos módulos: KYC, AML, auditoria, OTP, dispositivos confiáveis, limites, cartão virtual, parcelamento, cashback, chargeback, PIX limits/QR/devolution/saque/agendado, boletos, empréstimos, produtos de investimento, Open Finance, pagamentos agendados |
 
 | V6 | `V6__compliance_engine_backfill.sql` | Publica `user.created`/`account.opened` de todos os usuários e contas existentes para o compliance-engine |
+| V7 | `V7__backlog_metric_indexes.sql` | Índices parciais para as métricas de transações e transferências `PENDING` |
+| V8 | `V8__idempotent_requests_and_held_transfers.sql` | Tabela `idempotent_requests` (Idempotency-Key e pagamentos retidos) e `transfers.screening_id` |
+| V9 | `V9__split_payments.sql` | Regras de split por cobrança (`charge_split_rules`) e o que cada recebedor recebeu (`split_settlements`) |
+| V10 | `V10__split_refunds.sql` | Estornos de split (`split_refunds`, `split_refund_legs`) e `split_settlements.refunded_amount` |
 
 Em um banco já existente, `baseline-on-migrate=true` garante que o Flyway execute apenas as migrações novas.
 
@@ -173,8 +127,8 @@ A API tem hot reload: o container verifica `src/` a cada 2 s (`DEV_POLL_SECONDS`
 recompila e reinicia o app via DevTools. Os workers rodam o jar empacotado; depois de
 mudar código deles, rode `docker compose up -d --build transaction-worker transfer-worker`.
 
-O `docker compose up` também sobe o **compliance-engine** (de `../compliance-engine`, que
-precisa estar clonado ao lado deste repositório), o banco dele e um gateway nginx na
+O `docker compose up` também sobe o **compliance-engine** (repositório `nex-compliance`, por
+padrão em `../../nex-compliance`; outro caminho via `COMPLIANCE_ENGINE_DIR`), o banco dele e um gateway nginx na
 porta 8000: `/kyc/*` e `/compliance/*` vão para o engine, o resto para a API. Os clientes
 continuam com uma única URL base.
 
@@ -188,6 +142,7 @@ continuam com uma única URL base.
 | Prometheus | http://localhost:9090 |
 | Grafana | http://localhost:3001 (admin/admin) |
 | RabbitMQ | http://localhost:15672 (guest/guest) |
+| Métricas do RabbitMQ | http://localhost:15692/metrics |
 | Mailpit | http://localhost:8025 |
 
 ### Kubernetes

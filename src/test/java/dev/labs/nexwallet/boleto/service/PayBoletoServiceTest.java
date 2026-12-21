@@ -9,6 +9,8 @@ import dev.labs.nexwallet.boleto.model.Boleto;
 import dev.labs.nexwallet.boleto.repository.BoletoRepository;
 import dev.labs.nexwallet.common.exception.InsufficientFundsException;
 import dev.labs.nexwallet.transaction.service.CreateTransactionService;
+import dev.labs.nexwallet.split.enums.ChargeType;
+import dev.labs.nexwallet.split.service.SplitService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +25,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,8 +35,7 @@ class PayBoletoServiceTest {
 
     @Mock private BoletoRepository boletoRepository;
     @Mock private FindAccountService findAccountService;
-    @Mock private AccountFundsService accountFundsService;
-    @Mock private CreateTransactionService createTransactionService;
+    @Mock private SplitService splitService;
 
     @InjectMocks private PayBoletoService payBoletoService;
 
@@ -43,6 +46,7 @@ class PayBoletoServiceTest {
     @BeforeEach
     void setUp() {
         boleto = new Boleto();
+        boleto.setId(9L);
         boleto.setBoletoCode("TEST-CODE");
         boleto.setIssuerAccountId(2L);
         boleto.setAmount(new BigDecimal("500.00"));
@@ -58,10 +62,10 @@ class PayBoletoServiceTest {
     }
 
     @Test
-    void pay_shouldDebitPayerAndCreditIssuer() {
+    void pay_shouldCollectThroughTheSplitServiceAndMarkPaid() {
         PayBoletoDTO dto = new PayBoletoDTO(1L, "TEST-CODE");
 
-        when(boletoRepository.findByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
+        when(boletoRepository.lockByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
         when(findAccountService.getById(1L)).thenReturn(payerAccount);
         when(findAccountService.getById(2L)).thenReturn(issuerAccount);
         when(boletoRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -69,7 +73,8 @@ class PayBoletoServiceTest {
         Boleto result = payBoletoService.pay(dto);
 
         assertThat(result.getStatus()).isEqualTo(BoletoStatus.PAID);
-        verify(accountFundsService).transferFunds(1L, 2L, new BigDecimal("500.00"));
+        verify(splitService).collect(eq(ChargeType.BOLETO), eq("9"), eq("TEST-CODE"), eq(payerAccount),
+                eq(issuerAccount), eq(new BigDecimal("500.00")), anyString(), anyString());
     }
 
     @Test
@@ -77,7 +82,7 @@ class PayBoletoServiceTest {
         boleto.setStatus(BoletoStatus.PAID);
         PayBoletoDTO dto = new PayBoletoDTO(1L, "TEST-CODE");
 
-        when(boletoRepository.findByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
+        when(boletoRepository.lockByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
 
         assertThatThrownBy(() -> payBoletoService.pay(dto))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -89,7 +94,7 @@ class PayBoletoServiceTest {
         boleto.setDueDate(LocalDate.now().minusDays(1));
         PayBoletoDTO dto = new PayBoletoDTO(1L, "TEST-CODE");
 
-        when(boletoRepository.findByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
+        when(boletoRepository.lockByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
 
         assertThatThrownBy(() -> payBoletoService.pay(dto))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -102,7 +107,7 @@ class PayBoletoServiceTest {
         boleto.setAmount(new BigDecimal("500.00"));
         PayBoletoDTO dto = new PayBoletoDTO(1L, "TEST-CODE");
 
-        when(boletoRepository.findByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
+        when(boletoRepository.lockByBoletoCode("TEST-CODE")).thenReturn(Optional.of(boleto));
         when(findAccountService.getById(1L)).thenReturn(payerAccount);
 
         assertThatThrownBy(() -> payBoletoService.pay(dto))

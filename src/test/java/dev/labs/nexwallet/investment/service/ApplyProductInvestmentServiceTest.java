@@ -63,7 +63,8 @@ class ApplyProductInvestmentServiceTest {
         assertThat(result.getInvestedAmount()).isEqualByComparingTo(new BigDecimal("1000.00"));
         assertThat(result.isActive()).isTrue();
         verify(accountFundsService).subtractFunds(1L, new BigDecimal("1000.00"));
-        verify(createTransactionService).create(any());
+        verify(createTransactionService).record(any());
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test

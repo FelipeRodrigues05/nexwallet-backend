@@ -1,5 +1,7 @@
 package dev.labs.nexwallet.boleto.repository;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import dev.labs.nexwallet.boleto.enums.BoletoStatus;
 import dev.labs.nexwallet.boleto.model.Boleto;
 import org.springframework.data.domain.Pageable;
@@ -16,6 +18,14 @@ import java.util.Optional;
 public interface BoletoRepository extends JpaRepository<Boleto, Long> {
 
     Optional<Boleto> findByBoletoCode(String code);
+
+    /**
+     * The boleto, locked until the transaction ends: concurrent payments of the same boleto
+     * run one after the other, and the second sees it PAID.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Boleto b where b.boletoCode = :code")
+    Optional<Boleto> lockByBoletoCode(@Param("code") String code);
 
     List<Boleto> findByIssuerAccountId(Long accountId, Pageable pageable);
 

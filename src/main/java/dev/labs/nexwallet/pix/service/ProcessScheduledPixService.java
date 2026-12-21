@@ -64,8 +64,8 @@ public class ProcessScheduledPixService {
 
         accountFundsService.transferFunds(fromAccount.getId(), toAccount.getId(), scheduledPix.getAmount());
 
-        createTransactionService.create(new CreateTransactionDTO(fromAccount, TransactionTypeEnum.DEBIT, scheduledPix.getAmount(), description));
-        createTransactionService.create(new CreateTransactionDTO(toAccount, TransactionTypeEnum.CREDIT, scheduledPix.getAmount(), description));
+        createTransactionService.record(new CreateTransactionDTO(fromAccount, TransactionTypeEnum.DEBIT, scheduledPix.getAmount(), description));
+        createTransactionService.record(new CreateTransactionDTO(toAccount, TransactionTypeEnum.CREDIT, scheduledPix.getAmount(), description));
 
         scheduledPix.setStatus(ScheduledPixStatus.EXECUTED);
         scheduledPix.setExecutedAt(LocalDateTime.now());

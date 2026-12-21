@@ -19,6 +19,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -77,7 +78,8 @@ class CashbackServiceTest {
 
         assertThat(creditedTotal).isEqualByComparingTo(new BigDecimal("1.50"));
         verify(accountFundsService).addFunds(1L, new BigDecimal("1.50"));
-        verify(createTransactionService).create(any());
+        verify(createTransactionService).record(any());
+        verify(createTransactionService, never()).create(any());
         assertThat(firstRecord.isCredited()).isTrue();
         assertThat(secondRecord.isCredited()).isTrue();
     }

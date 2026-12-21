@@ -1,16 +1,16 @@
 package dev.labs.nexwallet.boleto.service;
 
+import dev.labs.nexwallet.split.enums.ChargeType;
+import dev.labs.nexwallet.split.service.SplitService;
+import org.springframework.transaction.annotation.Transactional;
+
 import dev.labs.nexwallet.account.model.Account;
-import dev.labs.nexwallet.account.service.AccountFundsService;
 import dev.labs.nexwallet.account.service.FindAccountService;
 import dev.labs.nexwallet.boleto.dto.PayBoletoDTO;
 import dev.labs.nexwallet.boleto.enums.BoletoStatus;
 import dev.labs.nexwallet.boleto.model.Boleto;
 import dev.labs.nexwallet.boleto.repository.BoletoRepository;
 import dev.labs.nexwallet.common.exception.InsufficientFundsException;
-import dev.labs.nexwallet.transaction.dto.CreateTransactionDTO;
-import dev.labs.nexwallet.transaction.enums.TransactionTypeEnum;
-import dev.labs.nexwallet.transaction.service.CreateTransactionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,11 +23,11 @@ public class PayBoletoService {
 
     private final BoletoRepository boletoRepository;
     private final FindAccountService findAccountService;
-    private final AccountFundsService accountFundsService;
-    private final CreateTransactionService createTransactionService;
+    private final SplitService splitService;
 
+    @Transactional
     public Boleto pay(PayBoletoDTO dto) {
-        Boleto boleto = boletoRepository.findByBoletoCode(dto.boletoCode())
+        Boleto boleto = boletoRepository.lockByBoletoCode(dto.boletoCode())
                 .orElseThrow(() -> new IllegalArgumentException("Boleto not found"));
 
         if (boleto.getStatus() != BoletoStatus.PENDING) {
@@ -44,23 +44,10 @@ public class PayBoletoService {
             throw new InsufficientFundsException("Insufficient funds to pay boleto");
         }
 
-        accountFundsService.transferFunds(dto.payerAccountId(), boleto.getIssuerAccountId(), boleto.getAmount());
-
         Account issuerAccount = findAccountService.getById(boleto.getIssuerAccountId());
-
-        createTransactionService.create(new CreateTransactionDTO(
-                payerAccount,
-                TransactionTypeEnum.DEBIT,
-                boleto.getAmount(),
-                "BOLETO: " + boleto.getDescription()
-        ));
-
-        createTransactionService.create(new CreateTransactionDTO(
-                issuerAccount,
-                TransactionTypeEnum.CREDIT,
-                boleto.getAmount(),
-                "BOLETO RECEIVED: " + boleto.getDescription()
-        ));
+        splitService.collect(ChargeType.BOLETO, boleto.getId().toString(), boleto.getBoletoCode(),
+                payerAccount, issuerAccount, boleto.getAmount(),
+                "BOLETO: " + boleto.getDescription(), "BOLETO RECEIVED: " + boleto.getDescription());
 
         boleto.setStatus(BoletoStatus.PAID);
         boleto.setPaidAt(LocalDateTime.now());

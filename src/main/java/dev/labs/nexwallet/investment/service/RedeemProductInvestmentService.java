@@ -45,7 +45,7 @@ public class RedeemProductInvestmentService {
         Account account = findAccountService.getById(dto.accountId());
         accountFundsService.addFunds(dto.accountId(), position.getCurrentAmount());
 
-        createTransactionService.create(new CreateTransactionDTO(
+        createTransactionService.record(new CreateTransactionDTO(
                 account,
                 TransactionTypeEnum.CREDIT,
                 position.getCurrentAmount(),

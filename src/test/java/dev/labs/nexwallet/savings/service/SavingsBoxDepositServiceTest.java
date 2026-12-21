@@ -63,7 +63,8 @@ class SavingsBoxDepositServiceTest {
 
         assertThat(result.getBalance()).isEqualByComparingTo(new BigDecimal("800.00"));
         verify(accountFundsService).subtractFunds(1L, new BigDecimal("300.00"));
-        verify(createTransactionService).create(argThat(tx -> tx.type() == TransactionTypeEnum.DEBIT));
+        verify(createTransactionService).record(argThat(tx -> tx.type() == TransactionTypeEnum.DEBIT));
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test

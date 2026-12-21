@@ -41,7 +41,7 @@ public class SavingsBoxWithdrawService {
         box.setBalance(box.getBalance().subtract(data.amount()));
         accountFundsService.addFunds(account.getId(), data.amount());
 
-        createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.CREDIT, data.amount(), "SAVINGS BOX WITHDRAW: " + box.getName()));
+        createTransactionService.record(new CreateTransactionDTO(account, TransactionTypeEnum.CREDIT, data.amount(), "SAVINGS BOX WITHDRAW: " + box.getName()));
 
         SavingsBox saved = savingsBoxRepository.save(box);
         log.info("Savings box withdraw: boxId={} amount={}", boxId, data.amount());

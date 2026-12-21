@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import dev.labs.nexwallet.common.messaging.EventEnvelope;
 import dev.labs.nexwallet.common.messaging.EventTypes;
 import dev.labs.nexwallet.common.messaging.IdempotentConsumer;
+import dev.labs.nexwallet.common.observability.NexWalletMetrics;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,7 @@ public class TransactionConsumer {
     private final AccountFundsService accountFundsService;
     private final TransactionPublisher transactionPublisher;
     private final IdempotentConsumer idempotentConsumer;
+    private final NexWalletMetrics metrics;
 
     @RabbitListener(queues = RabbitMQConfig.TRANSACTION_QUEUE)
     @Transactional
@@ -52,15 +54,18 @@ public class TransactionConsumer {
                 case DEBIT, WITHDRAW, FEE -> accountFundsService.subtractFunds(accountId, transaction.getAmount());
             }
             transactionPublisher.publishResponse(transactionId);
+            metrics.transactionProcessed(transaction.getType().name(), "completed");
             log.debug("Transaction processed: id={} type={}", transactionId, transaction.getType());
         } catch (ComplianceBlockedException blocked) {
             // A business outcome, not a failure to retry: the transaction ends FAILED and the
             // compliance-engine keeps the case (and the reasons) for the analysts.
             transaction.setStatus(TransactionStatusEnum.FAILED);
             transactionRepository.save(transaction);
+            metrics.transactionProcessed(transaction.getType().name(), "blocked");
             log.warn("Transaction blocked by compliance: id={} screeningId={} score={} decision={}", transactionId,
                     blocked.getDecision().screeningId(), blocked.getDecision().score(), blocked.getDecision().decision());
         } catch (Exception error) {
+            metrics.transactionProcessed(transaction.getType().name(), "error");
             log.error("Failed to process transaction id={}: {}", transactionId, error.getMessage(), error);
             throw error;
         }

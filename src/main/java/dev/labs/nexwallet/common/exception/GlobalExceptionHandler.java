@@ -43,6 +43,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, request, ex.getMessage());
     }
 
+    @ExceptionHandler(AccessForbiddenException.class)
+    public ResponseEntity<ErrorResponseDTO> handleAccessForbidden(AccessForbiddenException ex, WebRequest request) {
+        return buildResponse(HttpStatus.FORBIDDEN, request, ex.getMessage());
+    }
+
     @ExceptionHandler(AccountNotFoundException.class)
     public ResponseEntity<ErrorResponseDTO> handleAccountNotFound(AccountNotFoundException ex, WebRequest request) {
         return buildResponse(HttpStatus.NOT_FOUND, request, ex.getMessage());
@@ -167,6 +172,16 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MovementUnderReviewException.class)
     public ResponseEntity<ErrorResponseDTO> handleMovementUnderReview(MovementUnderReviewException ex, WebRequest request) {
+        return buildResponse(HttpStatus.CONFLICT, request, ex.getMessage());
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ErrorResponseDTO> handleIdempotencyKeyReused(IdempotencyKeyReusedException ex, WebRequest request) {
+        return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, request, ex.getMessage());
+    }
+
+    @ExceptionHandler(IdempotentRequestInProgressException.class)
+    public ResponseEntity<ErrorResponseDTO> handleIdempotentRequestInProgress(IdempotentRequestInProgressException ex, WebRequest request) {
         return buildResponse(HttpStatus.CONFLICT, request, ex.getMessage());
     }
 

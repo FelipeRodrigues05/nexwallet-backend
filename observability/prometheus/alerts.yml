@@ -1,0 +1,92 @@
+# Alert rules for the bank. Prometheus evaluates them (Status > Rules / Alerts at :9090);
+# wire an Alertmanager to get notified. Backlog gauges are reported identically by every api
+# replica, hence max() rather than sum().
+groups:
+  - name: nexwallet-money-flow
+    rules:
+      - alert: TransactionsStuckPending
+        expr: max(nexwallet_transactions_pending_stale) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $value }} transactions PENDING for more than 5 minutes"
+          description: "The transaction-worker is down, its queue is stuck, or the outbox relay stopped."
+
+      - alert: TransfersStuckPending
+        expr: max(nexwallet_transfers_pending_stale) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $value }} transfers PENDING for more than 5 minutes"
+          description: "The transfer-worker is down or its queue is stuck."
+
+      - alert: OutboxBacklog
+        expr: max(nexwallet_outbox_oldest_unpublished_age_seconds) > 120
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Oldest unsent outbox event is {{ $value | humanizeDuration }} old"
+          description: "OutboxRelay cannot deliver to RabbitMQ; see outbox_events.last_error."
+
+      - alert: ConsumerErrors
+        expr: sum by (consumer) (rate(nexwallet_events_consumed_total{result="error"}[5m])) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Consumer {{ $labels.consumer }} is failing events"
+
+      - alert: DeadLetteredMessages
+        expr: max by (queue) (rabbitmq_queue_messages_ready{queue=~".*dlq"}) > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} messages in dead-letter queue {{ $labels.queue }}"
+
+  - name: nexwallet-compliance
+    rules:
+      - alert: ComplianceUnavailable
+        expr: sum(rate(nexwallet_compliance_screening_seconds_count{decision="UNAVAILABLE"}[5m])) > 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Screenings are failing: money movements are being refused (fail closed)"
+
+      - alert: QueueBacklogGrowing
+        expr: max by (queue) (rabbitmq_queue_messages_ready{queue!~".*dlq"}) > 100
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} messages waiting in {{ $labels.queue }}"
+
+      - alert: ComplianceScreeningSlow
+        expr: >
+          histogram_quantile(0.95, sum by (le) (rate(nexwallet_compliance_screening_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "p95 screening round trip is {{ $value | humanizeDuration }} (timeout is 2s)"
+
+      - alert: ComplianceEngineDown
+        expr: up{job="compliance-engine"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "compliance-engine is not being scraped"
+
+  - name: nexwallet-availability
+    rules:
+      - alert: BankTargetDown
+        expr: up{job=~"nexwallet-.*"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.role }} ({{ $labels.instance }}) is down"
+
+      - alert: HighHttp5xxRate
+        expr: >
+          sum(rate(http_server_requests_seconds_count{job="nexwallet-api",status=~"5.."}[5m]))
+            / sum(rate(http_server_requests_seconds_count{job="nexwallet-api"}[5m])) > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of api requests fail with 5xx"

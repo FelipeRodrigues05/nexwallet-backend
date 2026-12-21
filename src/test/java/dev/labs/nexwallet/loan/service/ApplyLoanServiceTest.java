@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +39,7 @@ class ApplyLoanServiceTest {
     @Mock private SimulateLoanService simulateLoanService;
     @Mock private AccountFundsService accountFundsService;
     @Mock private CreateTransactionService createTransactionService;
+    @Mock private dev.labs.nexwallet.account.repository.AccountRepository accountRepository;
 
     @InjectMocks private ApplyLoanService applyLoanService;
 
@@ -51,6 +53,41 @@ class ApplyLoanServiceTest {
         account.setStatus(AccountStatusEnum.ACTIVE);
         account.setBalance(new BigDecimal("10000.00"));
         account.setCreatedAt(LocalDateTime.now().minusMonths(12));
+        org.mockito.Mockito.lenient().when(loanRepository.outstandingPrincipal(1L)).thenReturn(BigDecimal.ZERO);
+    }
+
+    @Test
+    void apply_shouldRefuseALoanBeyondTheCreditLimit() {
+        // A new customer with no money of their own: score 500, limit R$1,000.
+        account.setBalance(BigDecimal.ZERO);
+        account.setCreatedAt(LocalDateTime.now());
+        when(findAccountService.getById(1L)).thenReturn(account);
+
+        assertThatThrownBy(() -> applyLoanService.apply(new ApplyLoanDTO(1L, LoanType.PERSONAL, new BigDecimal("1000.01"), 6)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Credit limit exceeded");
+        verify(accountFundsService, never()).addFunds(any(), any());
+    }
+
+    @Test
+    void apply_shouldCountLoansAlreadyOwedAgainstTheLimit() {
+        // R$900 owed, all of it still in the account: it is the bank's money, not the customer's.
+        account.setBalance(new BigDecimal("900.00"));
+        account.setCreatedAt(LocalDateTime.now());
+        when(findAccountService.getById(1L)).thenReturn(account);
+        when(loanRepository.outstandingPrincipal(1L)).thenReturn(new BigDecimal("900.00"));
+
+        assertThatThrownBy(() -> applyLoanService.apply(new ApplyLoanDTO(1L, LoanType.PERSONAL, new BigDecimal("500.00"), 6)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("R$ 100.00 available");
+        verify(accountRepository).lockById(1L);
+    }
+
+    @Test
+    void creditLimit_growsWithTheScore() {
+        assertThat(ApplyLoanService.creditLimit(500)).isEqualByComparingTo("1000");
+        assertThat(ApplyLoanService.creditLimit(650)).isEqualByComparingTo("5000");
+        assertThat(ApplyLoanService.creditLimit(850)).isEqualByComparingTo("20000");
     }
 
     @Test
@@ -70,7 +107,8 @@ class ApplyLoanServiceTest {
 
         assertThat(result.getStatus()).isEqualTo(LoanStatus.ACTIVE);
         verify(accountFundsService).addFunds(1L, new BigDecimal("5000.00"));
-        verify(createTransactionService).create(any());
+        verify(createTransactionService).record(any());
+        verify(createTransactionService, never()).create(any());
     }
 
     @Test

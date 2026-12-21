@@ -3,7 +3,8 @@ package dev.labs.nexwallet.pix.controller;
 import dev.labs.nexwallet.pix.dto.*;
 import dev.labs.nexwallet.pix.service.*;
 import dev.labs.nexwallet.transfer.dto.TransferResponseDTO;
-import dev.labs.nexwallet.transfer.model.Transfer;
+import dev.labs.nexwallet.payment.idempotency.PaymentRequestExecutor;
+import dev.labs.nexwallet.payment.operation.PixTransferOperation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,7 +21,7 @@ public class PixController {
     private final RegisterPixKeyService registerPixKeyService;
     private final DeletePixKeyService deletePixKeyService;
     private final FindPixKeyService findPixKeyService;
-    private final PixTransferService pixTransferService;
+    private final PaymentRequestExecutor paymentRequestExecutor;
     private final AddPixContactService addPixContactService;
     private final FindPixContactService findPixContactService;
     private final UpdatePixContactService updatePixContactService;
@@ -45,10 +46,15 @@ public class PixController {
         return ResponseEntity.ok(keys);
     }
 
+    /**
+     * 200 with the transfer, or 202 when held for compliance review: the bank then executes it
+     * itself if the analyst approves. Send an Idempotency-Key to retry safely.
+     */
     @PostMapping("/transfer")
-    public ResponseEntity<TransferResponseDTO> transfer(@Valid @RequestBody PixTransferDTO body) {
-        Transfer transfer = pixTransferService.transfer(body);
-        return ResponseEntity.ok(new TransferResponseDTO(transfer));
+    public ResponseEntity<Object> transfer(
+            @RequestHeader(value = PaymentRequestExecutor.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody PixTransferDTO body) {
+        return paymentRequestExecutor.execute(PixTransferOperation.NAME, idempotencyKey, body);
     }
 
     @PostMapping("/contacts")

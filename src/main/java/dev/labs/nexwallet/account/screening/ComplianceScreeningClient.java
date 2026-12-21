@@ -10,6 +10,8 @@ import dev.labs.nexwallet.common.exception.MovementUnderReviewException;
 import dev.labs.nexwallet.common.messaging.EventContext;
 import dev.labs.nexwallet.common.messaging.EventEnvelope;
 import dev.labs.nexwallet.common.messaging.EventTypes;
+import dev.labs.nexwallet.common.observability.CorrelationId;
+import dev.labs.nexwallet.common.observability.NexWalletMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
@@ -37,8 +39,9 @@ import java.util.UUID;
  * <p>Fails closed: if the engine does not answer within the timeout, is not running (the
  * request is returned as unroutable), or answers something unreadable, the movement is
  * refused with {@link ComplianceUnavailableException}. A REVIEW decision refuses it too
- * ({@link MovementUnderReviewException}); an analyst's approval lets the customer's retry
- * of the same movement through.
+ * ({@link MovementUnderReviewException}); once an analyst approves the case, the bank runs the
+ * held movement again with the case id as {@code preApprovalId} ({@link PreApprovalContext})
+ * and the engine lets it through.
  *
  * <p>The request is not written to the outbox: it changes nothing in the bank and the
  * caller needs the answer now. The engine stores every decision, so a redelivered request
@@ -53,12 +56,15 @@ public class ComplianceScreeningClient {
     private final ObjectMapper objectMapper;
     private final boolean enabled;
     private final Duration timeout;
+    private final NexWalletMetrics metrics;
 
     public ComplianceScreeningClient(ConnectionFactory connectionFactory,
                                      ObjectMapper objectMapper,
+                                     NexWalletMetrics metrics,
                                      @Value("${app.compliance.screening.enabled:true}") boolean enabled,
                                      @Value("${app.compliance.screening.timeout:2s}") Duration timeout) {
         this.objectMapper = objectMapper;
+        this.metrics = metrics;
         this.enabled = enabled;
         this.timeout = timeout;
         // A template of its own: the shared one has other timeouts, and defining a
@@ -72,12 +78,47 @@ public class ComplianceScreeningClient {
         }
     }
 
+    /** One recipient of a split payment and the part of the amount it receives. */
+    public record SplitCredit(Account account, BigDecimal amount) {
+    }
+
     /** Screens money leaving {@code debit} (or null) and arriving at {@code credit} (or null). */
     public ScreeningDecision screen(BigDecimal amount, Account debit, Account credit) {
+        return screen(amount, debit, credit, List.of());
+    }
+
+    /**
+     * Screens a split payment as one movement: the payer on the whole amount, each recipient
+     * on its part. One decision, and one pre-approval if it is held, for the whole payment.
+     */
+    public ScreeningDecision screenSplit(BigDecimal amount, Account debit, List<SplitCredit> credits) {
+        return screen(amount, debit, null, credits);
+    }
+
+    private ScreeningDecision screen(BigDecimal amount, Account debit, Account credit, List<SplitCredit> credits) {
         if (!enabled) {
+            metrics.screening("SKIPPED", Duration.ZERO);
             return ScreeningDecision.SKIPPED;
         }
-        EventEnvelope request = request(amount, debit, credit);
+        long started = System.nanoTime();
+        ScreeningDecision decision;
+        try {
+            decision = ask(amount, debit, credit, credits);
+        } catch (ComplianceUnavailableException e) {
+            metrics.screening("UNAVAILABLE", Duration.ofNanos(System.nanoTime() - started));
+            throw e;
+        }
+        // A fixed tag set: an unexpected value from the engine must not create new series.
+        String tag = switch (decision.decision()) {
+            case "APPROVED", "REVIEW", "REJECTED" -> decision.decision();
+            default -> "UNKNOWN";
+        };
+        metrics.screening(tag, Duration.ofNanos(System.nanoTime() - started));
+        return check(decision);
+    }
+
+    private ScreeningDecision ask(BigDecimal amount, Account debit, Account credit, List<SplitCredit> credits) {
+        EventEnvelope request = request(amount, debit, credit, credits);
         Message reply;
         try {
             reply = rpcTemplate.sendAndReceive("", RabbitMQConfig.COMPLIANCE_SCREENING_QUEUE, toMessage(request));
@@ -94,6 +135,10 @@ public class ComplianceScreeningClient {
         ScreeningDecision decision = parse(reply, request.eventId());
         log.info("Movement screened: requestId={} screeningId={} amount={} score={} decision={}",
                 request.eventId(), decision.screeningId(), amount, decision.score(), decision.decision());
+        return decision;
+    }
+
+    private static ScreeningDecision check(ScreeningDecision decision) {
         return switch (decision.decision()) {
             case "APPROVED" -> decision;
             case "REVIEW" -> throw new MovementUnderReviewException(decision);
@@ -103,11 +148,23 @@ public class ComplianceScreeningClient {
         };
     }
 
-    private EventEnvelope request(BigDecimal amount, Account debit, Account credit) {
+    private EventEnvelope request(BigDecimal amount, Account debit, Account credit, List<SplitCredit> credits) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("amount", amount);
         payload.put("debit", party(debit));
         payload.put("credit", party(credit));
+        if (!credits.isEmpty()) {
+            payload.put("credits", credits.stream().map(c -> {
+                Map<String, Object> leg = party(c.account());
+                leg.put("amount", c.amount());
+                return leg;
+            }).toList());
+        }
+        UUID preApprovalId = PreApprovalContext.current();
+        if (preApprovalId != null) {
+            // Releasing a held movement: consume exactly that case's approval.
+            payload.put("preApprovalId", preApprovalId);
+        }
 
         UUID eventId = UUID.randomUUID();
         EventEnvelope cause = EventContext.current();
@@ -116,7 +173,7 @@ public class ComplianceScreeningClient {
                 EventTypes.COMPLIANCE_SCREENING_REQUESTED,
                 EventTypes.CURRENT_VERSION,
                 Instant.now(),
-                cause != null ? cause.correlationId() : eventId.toString(),
+                cause != null ? cause.correlationId() : CorrelationId.currentOr(eventId.toString()),
                 cause != null ? cause.eventId().toString() : null,
                 objectMapper.valueToTree(payload));
     }

@@ -43,7 +43,7 @@ public class CreateSavingsBoxService {
 
         if (data.initialAmount() != null) {
             accountFundsService.subtractFunds(account.getId(), data.initialAmount());
-            createTransactionService.create(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, data.initialAmount(), "SAVINGS BOX: " + data.name()));
+            createTransactionService.record(new CreateTransactionDTO(account, TransactionTypeEnum.DEBIT, data.initialAmount(), "SAVINGS BOX: " + data.name()));
             box.setBalance(data.initialAmount());
         }
 

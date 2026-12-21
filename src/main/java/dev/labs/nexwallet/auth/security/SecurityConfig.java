@@ -52,7 +52,18 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/webjars/**")
                         .permitAll()
-                        .requestMatchers("/oauth/token", "/clients", "/auth/login").permitAll()
+                        // Where sendError(401/403) forwards: it must not ask for a token
+                        // again, or every 403 would turn into a 401.
+                        .requestMatchers("/error").permitAll()
+                        .requestMatchers("/oauth/token", "/auth/login").permitAll()
+                        // Clients are provisioned by the back-office, never by whoever asks:
+                        // a client token acts on behalf of any customer.
+                        .requestMatchers("/clients", "/clients/**").hasAuthority(JwtAuthenticationFilter.ROLE_BACKOFFICE)
+                        // Operator decisions that move money.
+                        .requestMatchers(HttpMethod.PATCH, "/card/chargeback/*/approve", "/card/chargeback/*/reject")
+                        .hasAuthority(JwtAuthenticationFilter.ROLE_BACKOFFICE)
+                        .requestMatchers(HttpMethod.POST, "/card/cashback/*/credit")
+                        .hasAuthority(JwtAuthenticationFilter.ROLE_BACKOFFICE)
                         .requestMatchers(HttpMethod.POST, "/user").permitAll()
                         .anyRequest().authenticated()
                 )
@@ -60,6 +71,8 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, e) ->
                                 res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized"))
+                        .accessDeniedHandler((req, res, e) ->
+                                res.sendError(HttpServletResponse.SC_FORBIDDEN, "Forbidden"))
                 )
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.deny())

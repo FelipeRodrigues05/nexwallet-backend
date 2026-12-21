@@ -56,7 +56,7 @@ public class PayLoanInstallmentService {
 
         accountFundsService.subtractFunds(dto.accountId(), installment.getAmount());
 
-        createTransactionService.create(new CreateTransactionDTO(
+        createTransactionService.record(new CreateTransactionDTO(
                 account,
                 TransactionTypeEnum.DEBIT,
                 installment.getAmount(),

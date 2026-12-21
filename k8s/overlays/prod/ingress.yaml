@@ -8,6 +8,10 @@ metadata:
   name: api
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
+    # Per client IP, across replicas (the api's own memory would count each pod apart).
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "3"
+    nginx.ingress.kubernetes.io/limit-connections: "20"
 spec:
   ingressClassName: nginx
   tls:
@@ -34,6 +38,54 @@ spec:
                   name: http
           - path: /
             pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
+---
+# Login, tokens and sign-up: what a password guesser or a bot creating accounts hits. A
+# much lower rate than the rest; the more specific paths win over "/" above.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-auth
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/limit-rpm: "30"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "2"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [CHANGE-ME-api-domain]
+      secretName: api-tls
+  rules:
+    - host: CHANGE-ME-api-domain
+      http:
+        paths:
+          - path: /auth/login
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
+          - path: /oauth/token
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
+          - path: /user
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
+          - path: /clients
+            pathType: Exact
             backend:
               service:
                 name: api

@@ -12,6 +12,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "transfers")
@@ -40,6 +41,10 @@ public class Transfer {
 
     @Enumerated(EnumType.STRING)
     private TransferStatusEnum status;
+
+    /** The compliance case this transfer waits on, or last waited on. */
+    @Column(name = "screening_id")
+    private UUID screeningId;
 
     @CreationTimestamp
     private LocalDateTime createdAt;

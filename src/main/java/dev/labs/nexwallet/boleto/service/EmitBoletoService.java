@@ -1,5 +1,9 @@
 package dev.labs.nexwallet.boleto.service;
 
+import dev.labs.nexwallet.split.enums.ChargeType;
+import dev.labs.nexwallet.split.service.SplitService;
+import org.springframework.transaction.annotation.Transactional;
+
 import dev.labs.nexwallet.account.enums.AccountStatusEnum;
 import dev.labs.nexwallet.account.model.Account;
 import dev.labs.nexwallet.account.service.FindAccountService;
@@ -18,7 +22,9 @@ public class EmitBoletoService {
     private final BoletoRepository boletoRepository;
     private final FindAccountService findAccountService;
     private final BoletoCodeGenerator boletoCodeGenerator;
+    private final SplitService splitService;
 
+    @Transactional
     public Boleto emit(EmitBoletoDTO dto) {
         Account issuerAccount = findAccountService.getById(dto.issuerAccountId());
 
@@ -37,6 +43,8 @@ public class EmitBoletoService {
         boleto.setStatus(BoletoStatus.PENDING);
         boleto.setDueDate(dto.dueDate());
 
-        return boletoRepository.save(boleto);
+        Boleto saved = boletoRepository.save(boleto);
+        splitService.saveRules(ChargeType.BOLETO, saved.getId().toString(), dto.issuerAccountId(), dto.amount(), dto.splits());
+        return saved;
     }
 }

@@ -7,6 +7,7 @@ import dev.labs.nexwallet.common.config.messaging.RabbitMQConfig;
 import dev.labs.nexwallet.common.messaging.EventEnvelope;
 import dev.labs.nexwallet.common.messaging.EventTypes;
 import dev.labs.nexwallet.common.messaging.IdempotentConsumer;
+import dev.labs.nexwallet.payment.release.ComplianceReleaseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,7 +19,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
-/** Records the compliance-engine's decisions in the bank's audit log, once per event. */
+/**
+ * Records the compliance-engine's decisions in the bank's audit log, once per event, and hands
+ * an analyst's review decision to {@link ComplianceReleaseService}, which executes or closes the
+ * movements the bank kept for that case.
+ */
 @Component
 @ConditionalOnProperty(name = "nexwallet.runtime.role", havingValue = "api", matchIfMissing = true)
 @RequiredArgsConstructor
@@ -37,6 +42,7 @@ public class ComplianceEventsConsumer {
 
     private final AuditService auditService;
     private final IdempotentConsumer idempotentConsumer;
+    private final ComplianceReleaseService releaseService;
 
     @RabbitListener(queues = RabbitMQConfig.COMPLIANCE_EVENTS_QUEUE)
     @Transactional
@@ -57,9 +63,13 @@ public class ComplianceEventsConsumer {
                     AuditAction.TRANSACTION_HELD, screening("held for review", p));
             case EventTypes.COMPLIANCE_TRANSACTION_REJECTED -> log(users(p, "debitUserId", "creditUserId"),
                     AuditAction.TRANSACTION_REJECTED, screening("rejected", p));
-            case EventTypes.COMPLIANCE_REVIEW_DECIDED -> log(users(p, "debitUserId", "creditUserId"),
-                    AuditAction.COMPLIANCE_REVIEW_DECIDED, "Case %s %s by %s".formatted(
-                            text(p, "screeningId"), text(p, "decision"), text(p, "reviewedBy")));
+            case EventTypes.COMPLIANCE_REVIEW_DECIDED -> {
+                log(users(p, "debitUserId", "creditUserId"),
+                        AuditAction.COMPLIANCE_REVIEW_DECIDED, "Case %s %s by %s".formatted(
+                                text(p, "screeningId"), text(p, "decision"), text(p, "reviewedBy")));
+                releaseService.onReviewDecided(uuid(p, "screeningId"), text(p, "decision"),
+                        instant(p, "preApprovalExpiresAt"));
+            }
             default -> throw new IllegalStateException("unhandled " + event.eventType());
         }
     }
@@ -88,6 +98,16 @@ public class ComplianceEventsConsumer {
         }
         if (ids.isEmpty()) ids.add(null); // still audited, without a user
         return ids;
+    }
+
+    private static java.util.UUID uuid(JsonNode p, String field) {
+        JsonNode value = p.path(field);
+        return value.isTextual() ? java.util.UUID.fromString(value.asText()) : null;
+    }
+
+    private static java.time.Instant instant(JsonNode p, String field) {
+        JsonNode value = p.path(field);
+        return value.isTextual() ? java.time.Instant.parse(value.asText()) : null;
     }
 
     private static String text(JsonNode p, String field) {
