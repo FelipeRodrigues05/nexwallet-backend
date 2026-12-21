@@ -283,7 +283,7 @@
     }
     .stats {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 1px;
       background: var(--border);
       border: 1px solid var(--border);
@@ -617,6 +617,16 @@
     .point .t { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
     .point .d { font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
 
+    /* OBSERVABILITY */
+    .obs-rows { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 14px; }
+    .obs-row { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; background: var(--surface); }
+    .obs-row .n { font-family: var(--mono); font-size: 22px; color: var(--green); }
+    .obs-row .l { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+    .sev { font-size: 11px; padding: 1px 8px; border-radius: 3px; white-space: nowrap; }
+    .sev-crit { background: var(--red-dim); color: var(--red); }
+    .sev-warn { background: var(--amber-dim); color: var(--amber); }
+    @media (max-width: 960px) { .obs-rows { grid-template-columns: repeat(2, 1fr); } }
+
     /* K8S */
     .k8s-grid {
       display: grid;
@@ -778,8 +788,9 @@
     @media (max-width: 768px) {
       nav { padding: 0 20px; }
       .nav-links { gap: 16px; }
-      .nav-links a:not(.nav-cta):not([href="#benchmark"]) { display: none; }
+      .nav-links a:not(.nav-cta):not([href="#benchmark"]):not([href="#observabilidade"]) { display: none; }
       .stats { grid-template-columns: repeat(2, 1fr); }
+      .stat:last-child { grid-column: span 2; }
       .card-grid, .k8s-grid, .points, .stack-grid, .band-rows { grid-template-columns: 1fr; }
       .terminal-body { font-size: 12px; }
       .arch-box { padding: 20px; font-size: 11.5px; }
@@ -800,7 +811,9 @@
     <div class="nav-links">
       <a href="#novidades">v2</a>
       <a href="#compliance">Compliance</a>
+      <a href="#split">Split</a>
       <a href="#arquitetura">Arquitetura</a>
+      <a href="#observabilidade">Observabilidade</a>
       <a href="#kubernetes">Kubernetes</a>
       <a href="#modulos">Módulos</a>
       <a href="#rodar">Rodar</a>
@@ -818,6 +831,7 @@
       Backend de banco digital de ponta a ponta: PIX, cartões, boletos, investimentos, crédito e Open Finance.
       Na v2, <strong>toda movimentação de dinheiro passa por um serviço de compliance em Go</strong>, que dá uma nota de risco
       de 0 a 100 a partir do histórico do cliente e aprova, segura para revisão ou recusa &mdash; antes do saldo mudar.
+      E <strong>cada real que se move vira métrica</strong>: Prometheus, 11 alertas e um dashboard Grafana prontos no compose e no Kubernetes.
     </p>
     <div class="hero-actions">
       <a href="https://github.com/FelipeRodrigues05/nexwallet-backend" class="btn-primary" target="_blank" rel="noopener">↗ nexwallet-backend</a>
@@ -836,7 +850,7 @@
         <div class="dot dot-green"></div>
         <span class="terminal-title">bash &mdash; nexwallet</span>
       </div>
-      <div class="terminal-body"><div class="t-comment"># os dois repositórios lado a lado; o compose sobe os dois juntos</div><div class="t-cmd">git clone https://github.com/FelipeRodrigues05/nexwallet-backend backend</div><div class="t-cmd">git clone https://github.com/FelipeRodrigues05/compliance-engine</div><div class="t-cmd">cd backend &amp;&amp; docker compose up --build</div><div class="t-empty"></div><div class="t-out"><span class="t-green">✔</span> Gateway        <span class="t-blue">http://localhost:8000</span>   <span class="t-comment">API + /kyc + /compliance</span></div><div class="t-out"><span class="t-green">✔</span> Swagger UI     <span class="t-blue">http://localhost:8000/swagger-ui</span></div><div class="t-out"><span class="t-green">✔</span> Compliance     <span class="t-blue">http://localhost:8090</span>   <span class="t-comment">Go</span></div><div class="t-out"><span class="t-green">✔</span> Grafana        <span class="t-blue">http://localhost:3001</span>   <span class="t-amber">admin/admin</span></div><div class="t-out"><span class="t-green">✔</span> RabbitMQ       <span class="t-blue">http://localhost:15672</span>  <span class="t-amber">guest/guest</span></div><div class="t-empty"></div><div class="t-comment"># um PIX acima do perfil do cliente</div><div class="t-cmd">curl -X POST localhost:8000/pix/transfer ... -d '{"amount": 3000}'</div><div class="t-out"><span class="t-amber">409</span> Transaction held for compliance review (risk score 65, case f8db9a79…)</div></div>
+      <div class="terminal-body"><div class="t-comment"># os dois repositórios lado a lado; o compose sobe os dois juntos</div><div class="t-cmd">git clone https://github.com/FelipeRodrigues05/nexwallet-backend backend</div><div class="t-cmd">git clone https://github.com/FelipeRodrigues05/compliance-engine</div><div class="t-cmd">cd backend &amp;&amp; docker compose up --build</div><div class="t-empty"></div><div class="t-out"><span class="t-green">✔</span> Gateway        <span class="t-blue">http://localhost:8000</span>   <span class="t-comment">API + /kyc + /compliance</span></div><div class="t-out"><span class="t-green">✔</span> Swagger UI     <span class="t-blue">http://localhost:8000/swagger-ui</span></div><div class="t-out"><span class="t-green">✔</span> Compliance     <span class="t-blue">http://localhost:8090</span>   <span class="t-comment">Go</span></div><div class="t-out"><span class="t-green">✔</span> Grafana        <span class="t-blue">http://localhost:3001</span>   <span class="t-amber">admin/admin</span></div><div class="t-out"><span class="t-green">✔</span> Prometheus     <span class="t-blue">http://localhost:9090</span>   <span class="t-comment">11 regras de alerta</span></div><div class="t-out"><span class="t-green">✔</span> RabbitMQ       <span class="t-blue">http://localhost:15672</span>  <span class="t-amber">guest/guest</span></div><div class="t-empty"></div><div class="t-comment"># um PIX acima do perfil do cliente</div><div class="t-cmd">curl -X POST localhost:8000/pix/transfer ... -d '{"amount": 3000}'</div><div class="t-out"><span class="t-amber">409</span> Transaction held for compliance review (risk score 65, case f8db9a79…)</div></div>
     </div>
   </div>
 
@@ -845,6 +859,7 @@
       <div class="stat"><div class="stat-num">2</div><div class="stat-label">Serviços · Java + Go</div></div>
       <div class="stat"><div class="stat-num">16</div><div class="stat-label">Módulos de domínio</div></div>
       <div class="stat"><div class="stat-num">145</div><div class="stat-label">Testes no banco</div></div>
+      <div class="stat"><div class="stat-num">11</div><div class="stat-label">Alertas sobre o fluxo do dinheiro</div></div>
       <div class="stat"><div class="stat-num">0<span>–</span>100</div><div class="stat-label">Nota de risco por transação</div></div>
     </div>
   </div>
@@ -1013,6 +1028,51 @@
     </div>
   </section>
 
+  <!-- SPLIT -->
+  <section id="split">
+    <div class="section-label">// split de pagamentos</div>
+    <h2 class="section-title">Uma cobrança,<br>vários recebedores</h2>
+    <p class="section-desc">Ao emitir um boleto ou um QR Code PIX, o emissor define como o valor será dividido: até 10 recebedores, cada um com um percentual ou um valor fixo. O pagador é debitado uma vez e todos são creditados juntos, numa única movimentação avaliada pelo compliance.</p>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-head">Pagamento de R$100,00 num boleto com split</div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Recebedor</th><th>Regra</th><th style="text-align:right">Recebe</th></tr></thead>
+            <tbody>
+              <tr><td>Plataforma</td><td>valor fixo</td><td class="pts ok">R$2,90</td></tr>
+              <tr><td>Parceiro</td><td>12,5%</td><td class="pts ok">R$12,50</td></tr>
+              <tr><td>Emissor (principal)</td><td>o restante</td><td class="pts ok">R$84,60</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel-note">Valores fixos saem primeiro, depois cada percentual arredondado para baixo no centavo. O emissor fica com o resto, então as partes sempre somam o valor pago, e é ele quem absorve os centavos de arredondamento.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Estorno parcial de R$30,00 do mesmo pagamento</div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Recebedor</th><th>Proporção</th><th style="text-align:right">Devolve</th></tr></thead>
+            <tbody>
+              <tr><td>Plataforma</td><td>2,9%</td><td class="pts">R$0,87</td></tr>
+              <tr><td>Parceiro</td><td>12,5%</td><td class="pts">R$3,75</td></tr>
+              <tr><td>Emissor (principal)</td><td>o restante</td><td class="pts">R$25,38</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel-note">Cada recebedor devolve na proporção do que recebeu. Vários estornos parciais terminam nas mesmas proporções de um estorno total.</div>
+      </div>
+    </div>
+
+    <div class="points">
+      <div class="point"><div class="t">O emissor responde pelo estorno</div><div class="d">Se um recebedor já não tem o dinheiro ou a conta não está ativa, o emissor paga a parte dele e o estorno registra quanto esse recebedor passa a dever. O pagador recebe tudo ou nada.</div></div>
+      <div class="point"><div class="t">Regras validadas na emissão</div><div class="d">Recebedores precisam ser contas correntes ativas, sem repetição, e os percentuais não passam de 100%. Em QR Code de valor aberto, os valores fixos são conferidos na hora do pagamento.</div></div>
+      <div class="point"><div class="t">Idempotente e auditável</div><div class="d">O estorno exige <code>Idempotency-Key</code> e passa pelo compliance como os pagamentos. Cada parte fica no extrato de quem recebeu e em <code>split_settlements</code>.</div></div>
+    </div>
+  </section>
+
   <!-- ARCHITECTURE -->
   <section id="arquitetura">
     <div class="section-label">// arquitetura</div>
@@ -1037,6 +1097,90 @@
       <div class="point"><div class="t">Request/reply com timeout</div><div class="d">A decisão é síncrona para o cliente, mas trafega pelo RabbitMQ com <em>direct reply-to</em> e expiração igual ao timeout.</div></div>
       <div class="point"><div class="t">Outbox nos dois lados</div><div class="d">Eventos saem depois do commit, com <em>publisher confirms</em> e roteamento obrigatório. Reentregas são ignoradas pelo <code>eventId</code>.</div></div>
       <div class="point"><div class="t">Um envelope só</div><div class="d"><code>eventId</code>, <code>eventType</code>, <code>version</code>, <code>correlationId</code> e <code>causationId</code> em toda mensagem, Java e Go.</div></div>
+    </div>
+  </section>
+
+  <!-- OBSERVABILITY -->
+  <section id="observabilidade">
+    <div class="section-label">// observabilidade</div>
+    <h2 class="section-title">Se o dinheiro parou,<br>você sabe em minutos</h2>
+    <p class="section-desc">Num sistema assíncrono, um worker caído não devolve erro para ninguém: a transação só fica <code>PENDING</code>. Por isso o banco mede o fluxo do dinheiro, não só a saúde do servidor, e alerta quando algo para de andar.</p>
+
+    <div class="arch-box" role="img" aria-label="Diagrama: o Prometheus coleta métricas da api, dos workers, do compliance-engine e do RabbitMQ a cada 15 segundos; avalia as regras de alerta e alimenta o dashboard no Grafana."> <span class="hl">api</span>                 /actuator/prometheus  ─┐
+ <span class="hl">transaction-worker</span>  /actuator/prometheus  ─┤
+ <span class="hl">transfer-worker</span>     /actuator/prometheus  ─┼──► <span class="am">Prometheus</span> ──► <span class="ac">Grafana</span>  <span class="tx">NexWallet — visão operacional</span>
+ <span class="am">compliance-engine</span>   /metrics              ─┤    <span class="dim">scrape 15 s</span>      │
+ <span class="pu">RabbitMQ</span>            /metrics/per-object   ─┘                  └──► <span class="tx">11 regras de alerta</span>
+                                                                  <span class="dim">uma job por papel: role=api | transaction-worker | transfer-worker</span></div>
+
+    <h3 class="sub-title">Métricas que falam a língua do banco</h3>
+    <div class="k8s-grid">
+      <div class="k8s-card">
+        <div class="k">dinheiro em movimento</div>
+        <div class="t">O que aconteceu</div>
+        <ul>
+          <li><code>nexwallet_money_moved_total</code>: R$ movimentados, por tipo</li>
+          <li><code>nexwallet_transfers_processed_total</code> e <code>nexwallet_transactions_processed_total</code>, por desfecho</li>
+          <li><code>nexwallet_payment_requests_total</code>, por operação e desfecho</li>
+        </ul>
+      </div>
+      <div class="k8s-card">
+        <div class="k">o que está parado</div>
+        <div class="t">Backlogs medidos no banco</div>
+        <ul>
+          <li>Transações e transferências <code>PENDING</code> há mais de 5 min</li>
+          <li>Idade do evento mais antigo sem envio no outbox</li>
+          <li>Pagamentos retidos aguardando analista de compliance</li>
+        </ul>
+      </div>
+      <div class="k8s-card">
+        <div class="k">entre os serviços</div>
+        <div class="t">Filas e compliance</div>
+        <ul>
+          <li>Latência do screening, ida e volta, por decisão (histograma)</li>
+          <li>Atraso entre publicar e consumir cada evento, por consumer</li>
+          <li>Profundidade de cada fila, dead-letter queues incluídas</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3 class="sub-title">Alertas</h3>
+    <div class="panel">
+      <div class="panel-head">observability/prometheus/alerts.yml · os mesmos no compose e no Kubernetes</div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Alerta</th><th>Dispara quando</th><th>Severidade</th></tr></thead>
+          <tbody>
+            <tr><td>TransactionsStuckPending</td><td>transação PENDING há mais de 5 min</td><td><span class="sev sev-crit">critical</span></td></tr>
+            <tr><td>TransfersStuckPending</td><td>transferência PENDING há mais de 5 min</td><td><span class="sev sev-crit">critical</span></td></tr>
+            <tr><td>OutboxBacklog</td><td>evento sem envio há mais de 2 min</td><td><span class="sev sev-crit">critical</span></td></tr>
+            <tr><td>ComplianceUnavailable</td><td>screenings falhando: o banco está recusando movimentações (fail closed)</td><td><span class="sev sev-crit">critical</span></td></tr>
+            <tr><td>ComplianceEngineDown</td><td>engine fora do ar por 1 min</td><td><span class="sev sev-crit">critical</span></td></tr>
+            <tr><td>BankTargetDown</td><td>api ou worker fora do ar por 1 min</td><td><span class="sev sev-crit">critical</span></td></tr>
+            <tr><td>ComplianceScreeningSlow</td><td>p95 do screening acima de 1 s (o timeout é 2 s)</td><td><span class="sev sev-warn">warning</span></td></tr>
+            <tr><td>ConsumerErrors</td><td>um consumer falhando eventos por 5 min</td><td><span class="sev sev-warn">warning</span></td></tr>
+            <tr><td>DeadLetteredMessages</td><td>mensagem em qualquer dead-letter queue</td><td><span class="sev sev-warn">warning</span></td></tr>
+            <tr><td>QueueBacklogGrowing</td><td>mais de 100 mensagens esperando numa fila</td><td><span class="sev sev-warn">warning</span></td></tr>
+            <tr><td>HighHttp5xxRate</td><td>mais de 5% das requisições da api com 5xx</td><td><span class="sev sev-warn">warning</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h3 class="sub-title">Um dashboard, provisionado</h3>
+    <p class="section-desc">O Grafana sobe com o datasource e o dashboard “NexWallet — visão operacional” já carregados: 33 painéis em cinco linhas.</p>
+    <div class="obs-rows">
+      <div class="obs-row"><div class="n">6</div><div class="l">Visão geral: req/s, 5xx, total movimentado, presos, outbox</div></div>
+      <div class="obs-row"><div class="n">5</div><div class="l">HTTP: vazão, p95, mínimo e máximo por endpoint</div></div>
+      <div class="obs-row"><div class="n">5</div><div class="l">Dinheiro: R$ por minuto e desfechos dos workers</div></div>
+      <div class="obs-row"><div class="n">7</div><div class="l">Compliance: decisões, latência, score de risco, retidos</div></div>
+      <div class="obs-row"><div class="n">10</div><div class="l">Filas: atraso, vazão, DLQ e outbox por fila</div></div>
+    </div>
+
+    <div class="points">
+      <div class="point"><div class="t">Mesma configuração em todo lugar</div><div class="d">Compose e o overlay <code>dev</code> do Kubernetes montam os mesmos arquivos de <code>observability/</code>. No cluster, o Prometheus descobre os pods pelas anotações <code>prometheus.io/*</code>.</div></div>
+      <div class="point"><div class="t">Workers também expõem métricas</div><div class="d">Sem rota HTTP de negócio, cada worker abre um servidor na porta 8081 só para health e <code>/actuator/prometheus</code>.</div></div>
+      <div class="point"><div class="t">Backlog lido do banco de dados</div><div class="d">Os gauges de backlog vêm de consultas ao PostgreSQL, então mostram o atraso real mesmo com o worker parado e sem emitir nada.</div></div>
     </div>
   </section>
 
@@ -1124,8 +1268,8 @@
       <div class="card" style="--accent: var(--amber)">
         <div class="card-icon">📄</div>
         <div class="card-name">Boletos &amp; agendamentos</div>
-        <div class="card-desc">Emissão com código de barras no padrão FEBRABAN simulado, pagamento, expiração automática e pagamentos agendados.</div>
-        <div class="card-tags"><span class="tag tag-amber">FEBRABAN</span><span class="tag tag-amber">ShedLock</span></div>
+        <div class="card-desc">Emissão com código de barras no padrão FEBRABAN simulado, pagamento com <a href="#split">split entre até 10 recebedores</a>, expiração automática e pagamentos agendados.</div>
+        <div class="card-tags"><span class="tag tag-amber">FEBRABAN</span><span class="tag tag-amber">Split</span><span class="tag tag-amber">ShedLock</span></div>
       </div>
       <div class="card" style="--accent: var(--blue)">
         <div class="card-icon">🔁</div>
@@ -1163,7 +1307,7 @@
       <div class="stack-item"><div class="stack-dot" style="background:var(--blue)"></div><div><div class="stack-name">Docker Compose + nginx</div><div class="stack-role">Stack local completa com um gateway</div></div></div>
       <div class="stack-item"><div class="stack-dot" style="background:var(--amber)"></div><div><div class="stack-name">Spring Security + JWT HMAC256</div><div class="stack-role">Tokens compartilhados entre os serviços</div></div></div>
       <div class="stack-item"><div class="stack-dot" style="background:var(--red)"></div><div><div class="stack-name">AES-256 + BCrypt</div><div class="stack-role">Dados de cartão e senhas</div></div></div>
-      <div class="stack-item"><div class="stack-dot" style="background:var(--green)"></div><div><div class="stack-name">Prometheus + Grafana</div><div class="stack-role">Métricas dos dois serviços</div></div></div>
+      <div class="stack-item"><div class="stack-dot" style="background:var(--green)"></div><div><div class="stack-name">Prometheus + Grafana + Micrometer</div><div class="stack-role">Métricas de negócio, 11 alertas e dashboard provisionado</div></div></div>
       <div class="stack-item"><div class="stack-dot" style="background:var(--amber)"></div><div><div class="stack-name">GitHub Actions + Qodana + golangci-lint</div><div class="stack-role">Testes, imagens Docker e qualidade de código</div></div></div>
     </div>
   </section>
