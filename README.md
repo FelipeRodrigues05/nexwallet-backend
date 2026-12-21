@@ -137,7 +137,7 @@ Backend do **NexWallet**, um sistema bancário digital completo desenvolvido com
 - **Backlog lido do banco**: transações e transferências `PENDING` há mais de 5 min, eventos
   do outbox sem envio e a idade do mais antigo
 - Prometheus coleta a API, os dois workers, o compliance-engine e o RabbitMQ (plugin
-  `rabbitmq_prometheus`, métricas por fila), com regras de alerta em `prometheus/alerts.yml`
+  `rabbitmq_prometheus`, métricas por fila), com regras de alerta em `observability/prometheus/alerts.yml`
 - Grafana provisionado com o dashboard **NexWallet — visão operacional**: requests por
   endpoint (taxa, p95, mínimo, máximo), dinheiro movimentado, compliance, filas (a mais
   lenta, atraso, vazão, DLQs) e outbox

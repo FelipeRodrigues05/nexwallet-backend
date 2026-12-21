@@ -19,3 +19,11 @@ nodes:
       - containerPort: 30090
         hostPort: 18090
         listenAddress: 127.0.0.1
+      # Grafana (NodePort 30300) -> http://localhost:18300, Prometheus (NodePort 30909) ->
+      # http://localhost:18909 (added later: recreate an older cluster to get them)
+      - containerPort: 30300
+        hostPort: 18300
+        listenAddress: 127.0.0.1
+      - containerPort: 30909
+        hostPort: 18909
+        listenAddress: 127.0.0.1

@@ -29,6 +29,8 @@ k8s/kind-up.sh --delete   # remove the cluster
 | API | http://localhost:18080 (Swagger: `/swagger-ui`) |
 | Mailpit | http://localhost:18025 |
 | Compliance engine (`/kyc`, `/compliance`) | http://localhost:18090 (clusters created before this mapping: recreate with `--delete`) |
+| Grafana (admin / admin, dashboard "NexWallet — visão operacional") | http://localhost:18300 |
+| Prometheus | http://localhost:18909 |
 | RabbitMQ UI | `kubectl -n nexwallet port-forward svc/rabbitmq 15672` then http://localhost:15672 |
 | PostgreSQL | `kubectl -n nexwallet port-forward svc/postgres 5433:5432` |
 
@@ -85,3 +87,13 @@ retried with backoff (see `last_error`). Consumers record handled ids in
 SELECT event_type, payload->>'correlationId', payload->>'causationId', published_at, attempts, last_error
 FROM outbox_events ORDER BY created_at DESC LIMIT 20;
 ```
+
+## Metrics
+
+The dev overlay includes Prometheus and Grafana from [`observability/`](../observability),
+the same dashboard, datasource and alert rules docker compose mounts. Prometheus finds the
+pods through their `prometheus.io/*` annotations and gives them the job names the
+dashboard expects (`nexwallet-api`, `nexwallet-workers`, `compliance-engine`, `rabbitmq`).
+On a cluster created before the 18300/18909 mappings, use
+`kubectl -n nexwallet port-forward svc/grafana 18300:3000` (and `svc/prometheus 18909:9090`),
+or recreate it with `kind-up.sh --delete`.

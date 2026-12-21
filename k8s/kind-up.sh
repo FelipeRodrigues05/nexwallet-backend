@@ -42,6 +42,9 @@ kubectl -n nexwallet rollout restart deployment/api deployment/transaction-worke
 kubectl -n nexwallet rollout status statefulset/postgres --timeout=180s
 kubectl -n nexwallet rollout status statefulset/compliance-postgres --timeout=180s
 kubectl -n nexwallet rollout status statefulset/rabbitmq --timeout=180s
+for d in prometheus grafana; do
+  kubectl -n nexwallet rollout status "deployment/$d" --timeout=180s
+done
 for d in api transaction-worker transfer-worker compliance-engine; do
   kubectl -n nexwallet rollout status "deployment/$d" --timeout=300s
 done
@@ -50,3 +53,5 @@ echo
 echo "API:     http://localhost:18080   (Swagger: http://localhost:18080/swagger-ui)"
 echo "Mailpit: http://localhost:18025"
 echo "Compliance engine: http://localhost:18090   (/kyc, /compliance)"
+echo "Grafana: http://localhost:18300   (admin / admin, dashboard NexWallet)"
+echo "Prometheus: http://localhost:18909"
