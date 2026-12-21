@@ -43,6 +43,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, request, ex.getMessage());
     }
 
+    @ExceptionHandler(AccessForbiddenException.class)
+    public ResponseEntity<ErrorResponseDTO> handleAccessForbidden(AccessForbiddenException ex, WebRequest request) {
+        return buildResponse(HttpStatus.FORBIDDEN, request, ex.getMessage());
+    }
+
     @ExceptionHandler(AccountNotFoundException.class)
     public ResponseEntity<ErrorResponseDTO> handleAccountNotFound(AccountNotFoundException ex, WebRequest request) {
         return buildResponse(HttpStatus.NOT_FOUND, request, ex.getMessage());
